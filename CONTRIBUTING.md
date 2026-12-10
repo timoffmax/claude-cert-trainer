@@ -1,10 +1,10 @@
 # Contributing
 
-claude-cert-trainer is a Symfony 8.2 web app with user accounts that drills its users for the Anthropic exam "Claude
-Certified Architect - Foundations" with its own question bank (`banks/claude-architect/`). It is unofficial: it is
-not affiliated with Anthropic. In production it runs on a Linux server with systemd under one FrankenPHP static
-binary (`deploy/`). README.md and docs/ describe the current state. A change that departs from them gives the reason
-in its description.
+claude-cert-trainer is a Symfony 8.2 web app with user accounts that drills its users for two Anthropic exams:
+"Claude Certified Architect - Foundations" (CCAR-F, bank `banks/claude-architect/`) and "Claude Certified Developer -
+Foundations" (CCDV-F, bank `banks/claude-developer/`). It is unofficial: it is not affiliated with Anthropic. In
+production it runs on a Linux server with systemd under one FrankenPHP static binary (`deploy/`). README.md and
+docs/ describe the current state. A change that departs from them gives the reason in its description.
 
 ## Runtime
 
@@ -42,8 +42,9 @@ in its description.
 ## Rules
 
 - Security: every state change is a POST with a CSRF token; a GET never writes. The active attempt id comes from the
-  session, never the request, and every attempt query filters by the signed-in user. Output only through Twig
-  autoescape. No outbound connection: no code of the app connects to the network.
+  session, never the request, and every attempt query filters by the signed-in user. The certification of a new
+  run or of a page comes from the signed-in user or from the stored attempt, never from the request. Output only
+  through Twig autoescape. No outbound connection: no code of the app connects to the network.
 - Tests: phpunit, no network, SQLite in a temp file, `MockClock` for time. Run `make test` and `make lint`.
 - Styles: Tailwind CSS v4 in `assets/styles/app.css` (no inline style, no `style=` attribute, no inline script: the
   CSP refuses them). Every colour is a token of its `@theme` block, with the dark values in two identical blocks;
@@ -51,10 +52,16 @@ in its description.
   `tests/Css/ThemeStylesheetTest.php` checks this and the WCAG AA contrast of the pairs. Run `tools/fetch-tailwind`
   before `tailwind:build` (`make css` does): the bundle runs only the pinned binary.
 - The question banks are data: never `include`/`require` a file under `banks/`.
-- Questions: write original text from the task statements of the exam guide and the live Anthropic documentation.
-  Never add a real exam item. Give each question a unique id that never changes, an explanation and a documentation
-  link. The format and the rules: banks/claude-architect/README.md. After a change, run `app:bank:import --dry-run`
-  and `php bin/phpunit tests/Bank/CommittedBankTest.php`.
+- Questions: write original text from the task statements or objectives of the exam guide and the live Anthropic
+  documentation. Never add a real exam item. Give each question a unique id that never changes, an explanation and
+  a documentation link. The format and the rules: banks/claude-architect/README.md and
+  banks/claude-developer/README.md. After a change, run `app:bank:import --dry-run` and
+  `php bin/phpunit tests/Bank/CommittedBankTest.php`.
+- Certifications: `App\Enum\Certification` holds the exam numbers, and `App\Enum\ExamTopic` holds the domains. No
+  other source file names one certification (`tests/CodeStyle/CertificationScopeTest.php`). To add a
+  certification, see docs/development.md "Add a certification".
+- Roadmaps: one file per certification in `roadmaps/`. The format and the rules: roadmaps/README.md. A key never
+  changes after it ships.
 - The doc link map (`banks/doc-links.json`) and the answer checks (`banks/checks/<pack>.json`; no file ships) are
   optional data, made offline. After a check file changes, run `app:checks:validate`. Formats and the allowed
   hosts: docs/answer-checks.md "Doc links and answer checks".

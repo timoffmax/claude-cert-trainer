@@ -7,10 +7,10 @@ namespace App\Controller;
 use App\Entity\Attempt;
 use App\Entity\Question;
 use App\Entity\User;
+use App\Enum\Certification;
 use App\Enum\DebriefFilter;
 use App\Quiz\AttemptDebrief;
 use App\Quiz\ChosenRunOpener;
-use App\Quiz\ExamRules;
 use App\Quiz\ItemPresenter;
 use App\Quiz\ItemView;
 use App\Quiz\PracticeTopicFinder;
@@ -53,6 +53,9 @@ final class AttemptController extends AbstractController
 
     private const string MESSAGE_NO_MISTAKE = 'No mistake of this attempt can be asked again.';
 
+    /** The attempt belongs to another certification than the selected one; the placeholder is that certification's label. */
+    private const string MESSAGE_OTHER_CERTIFICATION = 'Switch to %s to repeat this attempt.';
+
     /**
      * Takes the repositories, the item presenter, the finder of the practice topic, the opener of the retry and the
      * clock.
@@ -79,7 +82,8 @@ final class AttemptController extends AbstractController
     }
 
     /**
-     * Lists the user's attempts, newest first; an open timed exam past its deadline shows as expired, not yet saved.
+     * Lists the user's attempts of the selected certification, newest first; an open timed exam past its deadline shows
+     * as expired, not yet saved.
      *
      * @param User $user
      *
@@ -88,15 +92,19 @@ final class AttemptController extends AbstractController
     #[Route('/attempts', name: self::ROUTE_LIST, methods: [Request::METHOD_GET])]
     public function list(#[CurrentUser] User $user): Response
     {
-        $attempts = $this->attemptRepository->findNewestFirst($user);
+        $certification = $user->getCertification();
+        $attempts = $this->attemptRepository->findNewestFirst($user, $certification);
         $now = $this->clock->now();
 
-        return $this->render(self::TEMPLATE_LIST, ['attempts' => $attempts, 'now' => $now]);
+        return $this->render(
+            self::TEMPLATE_LIST,
+            ['attempts' => $attempts, 'certification' => $certification, 'now' => $now],
+        );
     }
 
     /**
-     * Shows a closed attempt of the user: the debrief of a graded one, then the items the "show" filter keeps (all by
-     * default) with their verdicts, graded answers and answer checks; it writes nothing.
+     * Shows a closed attempt of the user with the pass line of the attempt's own certification: the debrief of a graded
+     * one, then the items the "show" filter keeps (all by default) with their verdicts and answer checks; it writes nothing.
      *
      * @param Request $request
      * @param int $id
@@ -131,6 +139,8 @@ final class AttemptController extends AbstractController
         $openAttempt = $this->attemptRepository->findNewestActive($user);
         $now = $this->clock->now();
         $filters = DebriefFilter::cases();
+        $certification = $attempt->getCertification();
+        $isSelected = ($user->getCertification() === $certification);
 
         return $this->render(
             self::TEMPLATE_SHOW,
@@ -142,9 +152,8 @@ final class AttemptController extends AbstractController
                 'debrief' => $debrief,
                 'retry_count' => $retryCount,
                 'practice_topic' => $practiceTopic,
-                'pass_mark_percent' => ExamRules::PASS_MARK_PERCENT,
-                'pass_score' => ExamRules::PASS_SCORE,
-                'score_scale' => ExamRules::SCORE_SCALE,
+                'certification' => $certification,
+                'is_selected_certification' => $isSelected,
                 'practice_length' => QuizSetup::DEFAULT_LENGTH,
                 'open_attempt' => $openAttempt,
                 'now' => $now,
@@ -154,7 +163,8 @@ final class AttemptController extends AbstractController
 
     /**
      * Starts a training-style drill over the scored questions the user got wrong or left unanswered in a graded
-     * attempt of the user, without the retired and excluded ones; it closes the user's open attempt first.
+     * attempt of the user, without the retired and excluded ones; it closes the user's open attempt first. An attempt
+     * of another certification than the selected one starts nothing.
      *
      * @param int $id
      * @param User $user
@@ -179,10 +189,13 @@ final class AttemptController extends AbstractController
         $views = $this->views($attempt);
         $debrief = AttemptDebrief::fromItems($views);
         $questions = $this->questionRepository->findAskableByIds($debrief->mistakeQuestionIds);
+        $certification = $attempt->getCertification();
+        $isOtherCertification = ($user->getCertification() !== $certification);
 
-        return match ([] === $questions) {
-            true => $this->refuseRetry($id),
-            false => $this->openRetry($user, $questions),
+        return match (true) {
+            $isOtherCertification => $this->refuseOtherCertification($id, $certification),
+            ([] === $questions) => $this->refuseRetry($id),
+            default => $this->openRetry($user, $questions),
         };
     }
 
@@ -232,6 +245,23 @@ final class AttemptController extends AbstractController
     }
 
     /**
+     * Refuses the retry of an attempt of another certification with a message on its review page, without any write.
+     *
+     * @param int $id
+     * @param Certification $certification the certification of the attempt
+     *
+     * @return RedirectResponse
+     */
+    private function refuseOtherCertification(int $id, Certification $certification): RedirectResponse
+    {
+        $label = $certification->label();
+        $message = sprintf(self::MESSAGE_OTHER_CERTIFICATION, $label);
+        $this->addFlash(QuizController::FLASH_ERROR, $message);
+
+        return $this->redirectToRoute(self::ROUTE_SHOW, [self::ID => $id]);
+    }
+
+    /**
      * Refuses the retry with a message on the review page, without any write.
      *
      * @param int $id
@@ -246,7 +276,7 @@ final class AttemptController extends AbstractController
     }
 
     /**
-     * Starts the user's drill over the questions and opens its first question.
+     * Starts the user's drill of the selected certification over the questions and opens its first question.
      *
      * @param User $user
      * @param array<int, Question> $questions
@@ -256,7 +286,8 @@ final class AttemptController extends AbstractController
     private function openRetry(User $user, array $questions): RedirectResponse
     {
         $length = count($questions);
-        $setup = QuizSetup::drill($length);
+        $certification = $user->getCertification();
+        $setup = QuizSetup::drill($length, $certification);
 
         return $this->chosenRunOpener->open($user, $setup, $questions);
     }

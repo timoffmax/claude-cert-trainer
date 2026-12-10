@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Controller;
 
+use App\Enum\Certification;
 use App\Enum\ExamTopic;
 use Doctrine\ORM\EntityManagerInterface;
 
@@ -31,11 +32,11 @@ trait DomainSeedTrait
     }
 
     /**
-     * Adds that many questions to every exam domain.
+     * Adds that many questions to every exam domain of the certification.
      */
-    private function seedEveryDomain(int $count): void
+    private function seedEveryDomain(int $count, Certification $certification = Certification::ClaudeArchitect): void
     {
-        $domains = array_column(ExamTopic::cases(), 'value');
+        $domains = array_column(ExamTopic::of($certification), 'value');
         $this->seedDomains(array_fill_keys($domains, $count));
     }
 }

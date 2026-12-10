@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace App\Tests\Quiz;
 
 use App\Enum\AttemptMode;
+use App\Enum\Certification;
 use App\Enum\ExamTopic;
-use App\Quiz\ExamRules;
 use App\Quiz\QuizSetup;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -16,18 +16,18 @@ final class QuizSetupTest extends TestCase
     #[DataProvider('postedLengths')]
     public function testPresetOfReturnsOnlyAnOfferedPreset(string $value, ?int $expected): void
     {
-        self::assertSame($expected, QuizSetup::presetOf($value));
+        self::assertSame($expected, QuizSetup::presetOf($value, Certification::ClaudeArchitect));
     }
 
     public function testTheTimedExamSkipsTheDoubtedQuestionsAndTheDrillKeepsThem(): void
     {
-        self::assertTrue(QuizSetup::timedExam()->skipsDoubted);
-        self::assertFalse(QuizSetup::drill(5)->skipsDoubted);
+        self::assertTrue(QuizSetup::timedExam(Certification::ClaudeArchitect)->skipsDoubted);
+        self::assertFalse(QuizSetup::drill(5, Certification::ClaudeArchitect)->skipsDoubted);
     }
 
     public function testAReviewIsAnUnweightedRunOfEveryDomainThatKeepsTheDoubtedQuestions(): void
     {
-        $review = QuizSetup::review(20);
+        $review = QuizSetup::review(20, Certification::ClaudeArchitect);
 
         self::assertSame([AttemptMode::Review, 20, []], [$review->mode, $review->length, $review->topics]);
         self::assertSame([false, false], [$review->skipsDoubted, $review->isWeighted()]);
@@ -35,9 +35,9 @@ final class QuizSetupTest extends TestCase
 
     public function testADrillIsNotWeighted(): void
     {
-        $drill = QuizSetup::drill(ExamRules::TIMED_EXAM_LENGTH);
+        $drill = QuizSetup::drill(60, Certification::ClaudeArchitect);
 
-        self::assertSame([AttemptMode::Drill, ExamRules::TIMED_EXAM_LENGTH, []], [$drill->mode, $drill->length, $drill->topics]);
+        self::assertSame([AttemptMode::Drill, 60, []], [$drill->mode, $drill->length, $drill->topics]);
         self::assertFalse($drill->isWeighted());
     }
 
@@ -47,6 +47,7 @@ final class QuizSetupTest extends TestCase
 
         self::assertSame(AttemptMode::Training, $setup->mode);
         self::assertSame([ExamTopic::ClaudeCode], $setup->topics);
+        self::assertSame(Certification::ClaudeArchitect, $setup->certification);
         self::assertSame(10, $setup->length);
         self::assertFalse($setup->skipsDoubted);
         self::assertTrue($setup->hasTopics());
@@ -56,8 +57,8 @@ final class QuizSetupTest extends TestCase
     #[DataProvider('weightedModes')]
     public function testATrainingOrExamRunIsWeightedOnlyWithoutTickedDomains(AttemptMode $mode): void
     {
-        $all = new QuizSetup($mode, 20, skipsDoubted: false);
-        $ticked = new QuizSetup($mode, 20, skipsDoubted: false, topics: [ExamTopic::ToolDesignMcp, ExamTopic::ContextManagement]);
+        $all = new QuizSetup($mode, Certification::ClaudeArchitect, 20, skipsDoubted: false);
+        $ticked = new QuizSetup($mode, Certification::ClaudeArchitect, 20, skipsDoubted: false, topics: [ExamTopic::ToolDesignMcp, ExamTopic::ContextManagement]);
 
         self::assertTrue($all->isWeighted());
         self::assertFalse($all->hasTopics());
@@ -68,8 +69,8 @@ final class QuizSetupTest extends TestCase
     #[DataProvider('unweightedModes')]
     public function testADrillOrAReviewIsNeverWeighted(AttemptMode $mode): void
     {
-        $all = new QuizSetup($mode, 20, skipsDoubted: false);
-        $ticked = new QuizSetup($mode, 20, skipsDoubted: false, topics: [ExamTopic::ToolDesignMcp]);
+        $all = new QuizSetup($mode, Certification::ClaudeArchitect, 20, skipsDoubted: false);
+        $ticked = new QuizSetup($mode, Certification::ClaudeArchitect, 20, skipsDoubted: false, topics: [ExamTopic::ToolDesignMcp]);
 
         self::assertFalse($all->isWeighted());
         self::assertFalse($ticked->isWeighted());
@@ -77,7 +78,7 @@ final class QuizSetupTest extends TestCase
 
     public function testTheTimedExamIsAWeightedRunOfTheRealExamLength(): void
     {
-        $setup = QuizSetup::timedExam();
+        $setup = QuizSetup::timedExam(Certification::ClaudeArchitect);
 
         self::assertSame([AttemptMode::TimedExam, 60, []], [$setup->mode, $setup->length, $setup->topics]);
         self::assertTrue($setup->isWeighted());
@@ -85,11 +86,54 @@ final class QuizSetupTest extends TestCase
 
     public function testTheDefaultLengthIsTheRealExamLengthOnlyForAnExamRun(): void
     {
-        self::assertSame(60, QuizSetup::defaultLength(AttemptMode::Exam));
-        self::assertSame(60, QuizSetup::defaultLength(AttemptMode::TimedExam));
-        self::assertSame(10, QuizSetup::defaultLength(AttemptMode::Training));
-        self::assertSame(10, QuizSetup::defaultLength(AttemptMode::Drill));
-        self::assertSame(10, QuizSetup::defaultLength(AttemptMode::Review));
+        self::assertSame(60, QuizSetup::defaultLength(AttemptMode::Exam, Certification::ClaudeArchitect));
+        self::assertSame(60, QuizSetup::defaultLength(AttemptMode::TimedExam, Certification::ClaudeArchitect));
+        self::assertSame(10, QuizSetup::defaultLength(AttemptMode::Training, Certification::ClaudeArchitect));
+        self::assertSame(10, QuizSetup::defaultLength(AttemptMode::Drill, Certification::ClaudeArchitect));
+        self::assertSame(10, QuizSetup::defaultLength(AttemptMode::Review, Certification::ClaudeArchitect));
+    }
+
+    public function testTheLengthPresetsEndWithTheExamLengthOfTheCertification(): void
+    {
+        self::assertSame([5, 10, 20, 40, 60], QuizSetup::lengthPresets(Certification::ClaudeArchitect));
+        self::assertSame([5, 10, 20, 40, 70], QuizSetup::lengthPresets(Certification::ClaudeDeveloper));
+    }
+
+    public function testThePresetsAndDefaultsOfTheDeveloperCertificationUseItsExamLength(): void
+    {
+        $developer = Certification::ClaudeDeveloper;
+
+        self::assertSame(70, QuizSetup::presetOf('70', $developer));
+        self::assertNull(QuizSetup::presetOf('60', $developer));
+        self::assertNull(QuizSetup::presetOf('70', Certification::ClaudeArchitect));
+        self::assertSame(70, QuizSetup::defaultLength(AttemptMode::Exam, $developer));
+        self::assertSame(70, QuizSetup::defaultLength(AttemptMode::TimedExam, $developer));
+        self::assertSame(10, QuizSetup::defaultLength(AttemptMode::Training, $developer));
+    }
+
+    public function testTheTimedExamOfTheDeveloperCertificationHasItsLength(): void
+    {
+        $setup = QuizSetup::timedExam(Certification::ClaudeDeveloper);
+
+        self::assertSame([AttemptMode::TimedExam, Certification::ClaudeDeveloper, 70, []], [$setup->mode, $setup->certification, $setup->length, $setup->topics]);
+        self::assertTrue($setup->isWeighted());
+    }
+
+    public function testEveryFactoryKeepsTheGivenCertification(): void
+    {
+        $developer = Certification::ClaudeDeveloper;
+
+        self::assertSame($developer, QuizSetup::drill(5, $developer)->certification);
+        self::assertSame($developer, QuizSetup::review(5, $developer)->certification);
+        self::assertSame(Certification::ClaudeArchitect, QuizSetup::timedExam(Certification::ClaudeArchitect)->certification);
+    }
+
+    public function testADomainPracticeTakesTheCertificationOfItsDomain(): void
+    {
+        $setup = QuizSetup::topicPractice(ExamTopic::DevToolsMcp);
+
+        self::assertSame(Certification::ClaudeDeveloper, $setup->certification);
+        self::assertSame([ExamTopic::DevToolsMcp], $setup->topics);
     }
 
     /**

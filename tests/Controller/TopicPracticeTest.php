@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Controller;
 
 use App\Enum\Bank;
+use App\Enum\Certification;
 use App\Enum\ExamTopic;
 use App\Quiz\QuizSetup;
 use App\Tests\MigratedDatabaseTrait;
@@ -67,7 +68,7 @@ final class TopicPracticeTest extends WebTestCase
 
         self::assertCount(1, $topics);
         self::assertCount(0, $crawler->filter('form.setup-form details'));
-        self::assertSame(array_column(ExamTopic::cases(), 'value'), $topics->filter('input[type="checkbox"][name="topics[]"]')->extract(['value']));
+        self::assertSame(array_column(ExamTopic::of(Certification::ClaudeArchitect), 'value'), $topics->filter('input[type="checkbox"][name="topics[]"]')->extract(['value']));
         self::assertSame(self::TOOLS_LABEL, $topics->filter('input[value="tool_design_mcp"]')->attr('data-label'));
         self::assertSame($this->labelsWithWeights(), $topics->filter('label.choice')->each(static fn (Crawler $label): string => $label->text()));
         self::assertStringContainsString('in the proportions of the real exam (27%, 18%, 20%, 20%, 15%)', $topics->filter('#setup-topics-hint')->text());
@@ -280,7 +281,7 @@ final class TopicPracticeTest extends WebTestCase
         $forms = $crawler->filter('.stats-coverage .coverage-row form.topic-practise');
 
         self::assertCount(self::DOMAIN_COUNT, $forms);
-        self::assertSame(array_column(ExamTopic::cases(), 'value'), $forms->filter('input[name="topic"]')->extract(['value']));
+        self::assertSame(array_column(ExamTopic::of(Certification::ClaudeArchitect), 'value'), $forms->filter('input[name="topic"]')->extract(['value']));
         self::assertCount(self::DOMAIN_COUNT, $crawler->filter('.stats-coverage form.topic-practise[method="post"][action="/quiz/practise"]'));
         self::assertCount(self::DOMAIN_COUNT, $forms->filter('input[name="_token"]'));
         self::assertSame('Practise Claude Code Configuration & Workflows', $crawler->filter('.coverage-claude_code form.topic-practise button')->text());
@@ -440,7 +441,7 @@ final class TopicPracticeTest extends WebTestCase
      */
     private function labelsWithWeights(): array
     {
-        return array_map(static fn (ExamTopic $topic): string => "{$topic->label()} ({$topic->weight()}%)", ExamTopic::cases());
+        return array_map(static fn (ExamTopic $topic): string => "{$topic->label()} ({$topic->weight()}%)", ExamTopic::of(Certification::ClaudeArchitect));
     }
 
     /**

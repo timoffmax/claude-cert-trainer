@@ -14,6 +14,7 @@ use App\Repository\AttemptRepository;
 use App\Stats\ReviewQueue;
 use App\Stats\ReviewRules;
 use App\Stats\WeekGrouper;
+use App\Support\CertificationField;
 use App\Support\InputText;
 use Psr\Clock\ClockInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -68,8 +69,8 @@ final class ReviewController extends AbstractController
     }
 
     /**
-     * Shows how many of the user's questions are due now and soon, the count per box and the start form; it writes
-     * nothing.
+     * Shows how many of the user's questions of the selected certification are due now and soon, the count per box
+     * and the start form; it writes nothing.
      *
      * @param User $user
      *
@@ -78,7 +79,8 @@ final class ReviewController extends AbstractController
     #[Route('/review', name: self::ROUTE_REVIEW, methods: [Request::METHOD_GET])]
     public function review(#[CurrentUser] User $user): Response
     {
-        $schedule = $this->reviewQueue->scheduleOf($user);
+        $certification = $user->getCertification();
+        $schedule = $this->reviewQueue->scheduleOf($user, $certification);
         $dueCount = $this->reviewQueue->dueCount($schedule);
         $upcomingCount = $schedule->upcomingCount(ReviewRules::UPCOMING_DAYS);
         $boxCounts = $schedule->boxCounts();
@@ -90,6 +92,7 @@ final class ReviewController extends AbstractController
         return $this->render(
             self::TEMPLATE_REVIEW,
             [
+                'certification' => $certification,
                 'timezone' => $timezoneName,
                 'due_count' => $dueCount,
                 'upcoming_count' => $upcomingCount,
@@ -106,8 +109,9 @@ final class ReviewController extends AbstractController
     }
 
     /**
-     * Starts a training-style review over the user's most overdue questions (20 by default, in a random order) and
-     * opens its first question; it closes the user's open attempt first, as every start does.
+     * Starts a training-style review over the user's most overdue questions of the selected certification (20 by
+     * default, in a random order) and opens its first question; it closes the user's open attempt first, as every
+     * start does.
      *
      * @param Request $request
      * @param User $user
@@ -118,13 +122,16 @@ final class ReviewController extends AbstractController
     #[IsCsrfTokenValid(self::CSRF_START)]
     public function start(Request $request, #[CurrentUser] User $user): RedirectResponse
     {
+        $certification = $user->getCertification();
+        $isStale = CertificationField::isStale($request->request, $certification);
         $lengthValue = InputText::of($request->request, self::FIELD_LENGTH);
         $length = $this->runLengthParser->parse($lengthValue, ReviewRules::DEFAULT_REVIEW_LENGTH);
         $badLengthMessage = $this->runLengthParser->refusalMessage();
 
-        return match (null === $length) {
-            true => $this->refuse($badLengthMessage),
-            false => $this->startReview($user, $length),
+        return match (true) {
+            $isStale => $this->refuse(CertificationField::MESSAGE_STALE),
+            (null === $length) => $this->refuse($badLengthMessage),
+            default => $this->startReview($user, $length),
         };
     }
 
@@ -152,7 +159,8 @@ final class ReviewController extends AbstractController
      */
     private function startReview(User $user, int $length): RedirectResponse
     {
-        $schedule = $this->reviewQueue->scheduleOf($user);
+        $certification = $user->getCertification();
+        $schedule = $this->reviewQueue->scheduleOf($user, $certification);
         $dueItems = $schedule->dueItems();
 
         return match ([] === $dueItems) {
@@ -173,7 +181,8 @@ final class ReviewController extends AbstractController
     private function startDue(User $user, int $length): RedirectResponse
     {
         $this->quizRunner->closeOpen($user);
-        $questions = $this->reviewQueue->dueQuestions($user, $length);
+        $certification = $user->getCertification();
+        $questions = $this->reviewQueue->dueQuestions($user, $certification, $length);
 
         return match ([] === $questions) {
             true => $this->refuse(self::MESSAGE_NOTHING_LEFT),
@@ -192,7 +201,8 @@ final class ReviewController extends AbstractController
      */
     private function openReview(User $user, array $questions, int $length): RedirectResponse
     {
-        $setup = QuizSetup::review($length);
+        $certification = $user->getCertification();
+        $setup = QuizSetup::review($length, $certification);
 
         return $this->chosenRunOpener->open($user, $setup, $questions);
     }

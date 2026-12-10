@@ -5,7 +5,7 @@
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="referrer" content="no-referrer">
-        <title>{% block title %}Claude Architect exam trainer{% endblock %} · claude-cert-trainer</title>
+        <title>{% block title %}{{ app.user ? app.user.certification.label : 'Claude certification' }} exam trainer{% endblock %} · claude-cert-trainer</title>
         <link rel="icon" href="data:,">
         {#- Blocking on purpose: it sets data-theme before the first paint, so a stored theme never flashes. -#}
         <script src="{{ asset('js/theme.js') }}"></script>
@@ -16,8 +16,8 @@
     <body>
         <a class="skip-link btn btn-primary" href="#main">Skip to content</a>
         <header class="site-header relative border-b border-line bg-surface">
-            <div class="mx-auto flex max-w-5xl items-center gap-2 px-3 py-1.5 sm:px-6">
-                <a class="site-name mr-auto flex min-h-11 items-center gap-2 font-bold whitespace-nowrap text-text no-underline lg:mr-4" href="{{ path('app_dashboard') }}">
+            <div class="mx-auto flex max-w-5xl items-center gap-2 px-3 py-1.5 sm:px-6 xl:max-w-7xl">
+                <a class="site-name mr-auto flex min-h-11 items-center gap-2 font-bold whitespace-nowrap text-text no-underline xl:mr-4" href="{{ path('app_dashboard') }}">
                     <span class="inline-flex size-8 items-center justify-center rounded-lg bg-accent text-sm text-on-accent" aria-hidden="true">ca</span>
                     claude-cert-trainer
                 </a>
@@ -26,6 +26,7 @@
                     {#- children: routes of the pages under a link, marked with aria-current="true". -#}
                     {% set nav_links = [
                         {route: 'app_dashboard', label: 'Dashboard', children: []},
+                        {route: 'app_roadmap', label: 'Roadmap', children: []},
                         {route: 'app_quiz_new', label: 'New quiz', children: ['app_quiz_question', 'app_quiz_feedback', 'app_quiz_review']},
                         {route: 'app_attempts', label: 'Attempts', children: ['app_attempt_show']},
                         {route: 'app_questions', label: 'Questions', children: ['app_question_show']},
@@ -33,20 +34,31 @@
                         {route: 'app_review', label: 'Review', children: []},
                         {route: 'app_weak', label: 'Weak', children: []},
                     ] %}
-                    {#- Wide screens show the links in the bar; narrow screens the same links in the "Menu" disclosure. -#}
-                    <nav class="site-nav mr-auto hidden items-center gap-1 lg:flex" aria-label="Main">
+                    {#- From xl the links are in the bar, which is wider there to hold them, the certification menu and the
+                        account menu; below xl the same links are in the "Menu" disclosure. -#}
+                    <nav class="site-nav mr-auto hidden items-center gap-1 xl:flex" aria-label="Main">
                         {% for link in nav_links %}
                             <a class="nav-link" href="{{ path(link.route) }}"{% if route == link.route %} aria-current="page"{% elseif route in link.children %} aria-current="true"{% endif %}>{{ link.label }}</a>
                         {% endfor %}
                     </nav>
-                    <details class="site-menu sm:relative lg:hidden" data-menu>
+                    <details class="site-menu sm:relative xl:hidden" data-menu>
                         <summary class="menu-summary">Menu <span class="menu-caret" aria-hidden="true">▾</span></summary>
-                        <nav class="menu-panel mobile-nav grid gap-0.5" aria-label="Main">
-                            {% for link in nav_links %}
-                                <a class="nav-link" href="{{ path(link.route) }}"{% if route == link.route %} aria-current="page"{% elseif route in link.children %} aria-current="true"{% endif %}>{{ link.label }}</a>
-                            {% endfor %}
-                        </nav>
+                        <div class="menu-panel">
+                            <nav class="mobile-nav grid gap-0.5" aria-label="Main">
+                                {% for link in nav_links %}
+                                    <a class="nav-link" href="{{ path(link.route) }}"{% if route == link.route %} aria-current="page"{% elseif route in link.children %} aria-current="true"{% endif %}>{{ link.label }}</a>
+                                {% endfor %}
+                            </nav>
+                            {#- Phones have no room for the certification menu in the bar: the same switch is here. -#}
+                            <div class="mt-2 border-t border-line pt-2 sm:hidden">
+                                <p class="m-0 px-3 py-2 text-sm text-muted">Certification</p>
+                                {% include '_certification_switch.html.twig' with {variant: 'inline'} %}
+                            </div>
+                        </div>
                     </details>
+                    <div class="hidden sm:block">
+                        {% include '_certification_switch.html.twig' %}
+                    </div>
                     <details class="account-menu relative" data-menu>
                         <summary class="menu-summary" aria-label="Account">
                             <span class="inline-flex size-7 items-center justify-center rounded-full bg-accent-soft text-sm font-bold text-accent uppercase" aria-hidden="true">{{ app.user.userIdentifier|first }}</span>

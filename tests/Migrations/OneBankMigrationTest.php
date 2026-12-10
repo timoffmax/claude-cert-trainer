@@ -11,10 +11,7 @@ use App\Enum\ExamTopic;
 use App\Migrations\Version20261209120000;
 use App\Migrations\Version20261210100000;
 use Doctrine\DBAL\Connection;
-use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
-use Symfony\Component\Console\Command\Command;
-use Symfony\Component\Console\Tester\ApplicationTester;
 
 /**
  * Runs the migration that drops question.track and the attempt's source, scope and category keys, up and down, on
@@ -28,6 +25,9 @@ final class OneBankMigrationTest extends KernelTestCase
     private const string BEFORE = Version20261209120000::class;
 
     private const string AFTER = Version20261210100000::class;
+
+    /** The entities read only the newest schema. */
+    private const string NEWEST = 'latest';
 
     private const string QUESTION_SQL = "INSERT INTO question (stable_key, bank, track, category, exam_topic, relevance, text, answers, shuffle_answers, content_hash, explanation) VALUES ('certificationy:php:one', 'certificationy', 'php', 'Arrays', 'php', 'legacy', 'Text', '[]', 0, 'hash', 'Why.')";
 
@@ -137,6 +137,7 @@ final class OneBankMigrationTest extends KernelTestCase
         $this->storeNewRows($connection);
         $this->storeOlderRows($connection);
         $this->migrate($kernel, self::AFTER);
+        $this->migrate($kernel, self::NEWEST);
         $entityManager = $kernel->getContainer()->get('doctrine.orm.entity_manager');
 
         $questions = $entityManager->getRepository(Question::class)->findAll();
@@ -147,20 +148,6 @@ final class OneBankMigrationTest extends KernelTestCase
         self::assertCount(1, $attempts);
         self::assertSame([ExamTopic::ClaudeCode], $attempts[0]->getTopics());
         self::assertCount(1, $imports);
-    }
-
-    public function testSchemaValidatesAfterTheMigration(): void
-    {
-        $kernel = self::bootKernel();
-        $this->migrate($kernel, self::AFTER);
-        $application = new Application($kernel);
-        $application->setAutoExit(boolean: false);
-        $tester = new ApplicationTester($application);
-
-        $exitCode = $tester->run(['command' => 'doctrine:schema:validate']);
-
-        self::assertSame(Command::SUCCESS, $exitCode, $tester->getDisplay());
-        self::assertStringContainsString('in sync with the mapping files', $tester->getDisplay());
     }
 
     public function testDownAddsTheColumnsAgainWithDefaultsAndKeepsTheStoredRows(): void

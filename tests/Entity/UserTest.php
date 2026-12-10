@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Entity;
 
 use App\Entity\User;
+use App\Enum\Certification;
 use DateTimeImmutable;
 use PHPUnit\Framework\TestCase;
 
@@ -51,6 +52,25 @@ final class UserTest extends TestCase
         self::assertSame(hash('crc32c', self::HASH), $copy->getPassword());
         self::assertSame('alice', $copy->getUserIdentifier());
         self::assertSame('2026-12-08 09:00:00', $copy->getCreatedAt()->format('Y-m-d H:i:s'));
+    }
+
+    public function testANewAccountTrainsForTheFirstCertification(): void
+    {
+        $user = $this->user(mustChange: false);
+
+        self::assertSame(Certification::ClaudeArchitect, $user->getCertification());
+    }
+
+    public function testASelectedCertificationStaysInTheSessionCopy(): void
+    {
+        $user = $this->user(mustChange: false);
+
+        $user->selectCertification(Certification::ClaudeDeveloper);
+
+        self::assertSame(Certification::ClaudeDeveloper, $user->getCertification());
+        $copy = unserialize(serialize($user));
+        self::assertInstanceOf(User::class, $copy);
+        self::assertSame(Certification::ClaudeDeveloper, $copy->getCertification());
     }
 
     private function user(bool $mustChange): User

@@ -224,8 +224,9 @@ final class BankImporterChecksTest extends KernelTestCase
         $lines = explode("\n", $output->fetch());
         self::assertSame('claude-architect 1: 2 questions, 2 inserted, 0 updated, 0 retired, 0 revived; left out: 0 duplicate, 1 out of scope, 1 invalid; checks: 1 attached (1 outdated), 0 without a question, 0 with an unknown suggested key, 1 refused', $lines[0]);
         self::assertSame('claude-architect: refused the check of claude-architect:ROUT-03: trust must be a whole number from 0 to 100', $lines[1]);
-        self::assertStringStartsWith('private mine 3: 2 questions, 2 inserted', $lines[2]);
-        self::assertStringNotContainsString('checks:', $lines[2]);
+        self::assertStringStartsWith('claude-developer 1: 0 questions, 0 inserted', $lines[2]);
+        self::assertStringStartsWith('private mine 3: 2 questions, 2 inserted', $lines[3]);
+        self::assertStringNotContainsString('checks:', $lines[3]);
     }
 
     /**

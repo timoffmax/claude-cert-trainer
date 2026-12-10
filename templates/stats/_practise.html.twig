@@ -1,9 +1,11 @@
 {#- One exam domain's actions in a stats row: a POST that starts a short training run on the domain, and a link that opens
-    the setup page with the domain ticked (a GET, no write). -#}
+    the setup page with the domain ticked (a GET, no write). The form names the domain's certification, so that a tab
+    left open before a switch is refused. -#}
 <div class="topic-actions flex flex-wrap items-center gap-x-3 gap-y-1 sm:justify-end">
     <form class="topic-practise" method="post" action="{{ path('app_quiz_practise') }}">
         <input type="hidden" name="_token" value="{{ csrf_token('quiz-practise') }}">
         <input type="hidden" name="topic" value="{{ topic.value }}">
+        <input type="hidden" name="certification" value="{{ topic.certification.value }}">
         <button type="submit" class="btn btn-secondary">Practise<span class="visually-hidden"> {{ topic.label }}</span></button>
     </form>
     <a class="topic-setup tap-link" href="{{ path('app_quiz_new', {topic: topic.value}) }}">Set up<span class="visually-hidden"> a quiz on {{ topic.label }}</span></a>

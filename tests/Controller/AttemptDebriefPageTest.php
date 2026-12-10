@@ -9,6 +9,7 @@ use App\Entity\AttemptItem;
 use App\Entity\Question;
 use App\Enum\AttemptMode;
 use App\Enum\AttemptStatus;
+use App\Enum\Certification;
 use App\Enum\ExamTopic;
 use App\Enum\FixStatus;
 use App\Fix\FixInput;
@@ -498,6 +499,7 @@ final class AttemptDebriefPageTest extends WebTestCase
         $attempt = new Attempt(
             $this->testUser($this->entityManager),
             AttemptMode::TimedExam,
+            Certification::ClaudeArchitect,
             [$questionId],
             1,
             new DateTimeImmutable('2026-12-07 10:00:00'),

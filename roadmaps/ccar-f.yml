@@ -1,0 +1,183 @@
+# Roadmap of Claude Certified Architect - Foundations (CCAR-F). Format and rules: README.md in this folder.
+# A key never changes once it is shipped: the stored ticks of the users point at it.
+certification: ccar-f
+stages:
+  - key: core
+    title: Core courses
+    items:
+      - key: core-ai-capabilities-and-limitations
+        title: 'AI Capabilities and Limitations'
+        url: https://academy.claude.com/courses/ai-capabilities-and-limitations
+        access: public
+        minutes: 210
+        summary: 'How a language model predicts, what it knows, how it holds context, and where its limits are.'
+      - key: core-ai-fluency-for-builders
+        title: 'AI Fluency for Builders'
+        url: https://academy.claude.com/courses/ai-fluency-for-builders
+        access: public
+        minutes: 45
+        summary: 'The four habits of delegation, description, discernment and diligence, applied to people who build with AI.'
+      - key: core-claude-platform-and-model-foundations
+        title: 'Claude Platform and Model Foundations'
+        url: https://anthropic-partners.skilljar.com/path/claude-architect/claude-platform-model-foundations
+        access: partner
+        minutes: 60
+        summary: 'Four choices made before the prompt: where you use Claude, which features, which model, and what context.'
+      - key: core-choosing-the-right-claude-model
+        title: 'Choosing the right Claude model'
+        url: https://academy.claude.com/tutorials/choosing-the-right-claude-model
+        access: public
+        minutes: 7
+        summary: 'What each Claude model is best at and how each one uses your rate limit.'
+  - key: role
+    title: Role courses
+    items:
+      - key: role-claude-platform-101
+        title: 'Claude Platform 101'
+        url: https://academy.claude.com/courses/claude-platform-101
+        access: public
+        minutes: 90
+        summary: 'The Claude API from the first call to the agent loop, tool use, thinking, skills, MCP, context and managed agents.'
+      - key: role-claude-code-101
+        title: 'Claude Code 101'
+        url: https://academy.claude.com/courses/claude-code-101
+        access: public
+        minutes: 90
+        summary: 'Install Claude Code and learn its workflow: explore, plan, code, commit, plus project memory, subagents, skills, MCP, hooks.'
+      - key: role-introduction-to-model-context-protocol
+        title: 'Introduction to Model Context Protocol'
+        url: https://academy.claude.com/courses/introduction-to-model-context-protocol
+        access: public
+        minutes: 60
+        summary: 'Build an MCP server and client in Python with tools, resources and prompts, and test with the Inspector.'
+      - key: role-introduction-to-subagents
+        title: 'Introduction to subagents'
+        url: https://academy.claude.com/courses/introduction-to-subagents
+        access: public
+        minutes: 45
+        summary: 'When to split work across Claude Code subagents and how to design each one.'
+      - key: role-product-foundations
+        title: 'Product Foundations'
+        url: https://anthropic-partners.skilljar.com/path/claude-architect/product-foundations
+        access: partner
+        minutes: 40
+        summary: 'The Claude products and how to match a deployment path to a client infrastructure.'
+      - key: role-deployment-architecture
+        title: 'Deployment Architecture'
+        url: https://anthropic-partners.skilljar.com/path/claude-architect/deployment-architecture
+        access: partner
+        minutes: 40
+        summary: 'The four deployment paths, feature parity gaps, proxies and gateways, and data residency.'
+      - key: role-delivery-methodology
+        title: 'Delivery Methodology'
+        url: https://anthropic-partners.skilljar.com/path/claude-architect/delivery-methodology
+        access: partner
+        minutes: 40
+        summary: 'Qualify a use case, design a pilot, capture a baseline, and plan adoption and risk.'
+  - key: prep
+    title: Exam prep courses
+    items:
+      - key: prep-ai-fluency-framework-foundations
+        title: 'AI Fluency: Framework & Foundations'
+        url: https://academy.claude.com/courses/ai-fluency-framework-foundations
+        access: public
+        minutes: 240
+        summary: 'The 4D framework for working with AI (delegation, description, discernment, diligence) plus prompting basics.'
+      - key: prep-building-with-the-claude-api
+        title: 'Building with the Claude API'
+        url: https://academy.claude.com/courses/building-with-the-claude-api
+        access: public
+        minutes: 540
+        summary: 'The full Claude API course: requests, prompting, evaluation, tool use, RAG, caching, MCP and agents.'
+      - key: prep-claude-on-google-cloud
+        title: 'Claude on Google Cloud'
+        url: https://academy.claude.com/courses/claude-with-google-cloud-s-vertex-ai
+        access: public
+        minutes: 510
+        summary: 'The Claude API syllabus taught on Google Cloud (Vertex AI).'
+      - key: prep-claude-code-in-action
+        title: 'Claude Code in Action'
+        url: https://academy.claude.com/courses/claude-code-in-action
+        access: public
+        minutes: 60
+        summary: 'Long, less supervised Claude Code sessions: steering, verification, permission modes, hooks, headless runs, GitHub Actions.'
+      - key: prep-claude-101
+        title: 'Claude 101'
+        url: https://academy.claude.com/courses/claude-101
+        access: public
+        minutes: 150
+        summary: 'Claude for daily work: chats, projects, artifacts, skills, connectors, enterprise search and Research.'
+      - key: prep-claude-with-amazon-bedrock
+        title: 'Claude with Amazon Bedrock'
+        url: https://academy.claude.com/courses/claude-with-amazon-bedrock
+        access: public
+        minutes: 480
+        summary: 'The Claude API syllabus taught on Amazon Bedrock.'
+  - key: exam-guide
+    title: Exam guide
+    items:
+      - key: exam-guide-pdf
+        title: 'Claude Certified Architect - Foundations Exam Guide'
+        url: https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946250/Claude_Certified_Architect_-_Foundations_Exam_Guide.pdf
+        access: public
+        summary: 'The official exam guide as a PDF, linked from the certifications table of the Partner Academy.'
+  - key: practice
+    title: Practise in this app
+    kind: practice
+  - key: register
+    title: Register for the exam
+    items:
+      - key: register-eligibility
+        title: 'Who can take an exam'
+        url: https://anthropic-partners.skilljar.com/page/certification-eligibility
+        access: public
+        summary: 'Exams are open to people who work at organizations in the Claude Partner Network; you need to be 18 or older and have a government-issued ID.'
+      - key: register-certification
+        title: 'Claude Certified Architect - Foundations'
+        url: https://anthropic-partners.skilljar.com/claude-certified-architect-foundations-certification
+        access: partner
+        summary: 'The certification page: choose the exam and pay there; Anthropic then emails a Pearson VUE link to book a slot, online or at a test center.'
+  - key: deeper
+    title: Go deeper
+    optional: true
+    items:
+      - key: deeper-introduction-to-agent-skills
+        title: 'Introduction to agent skills'
+        url: https://academy.claude.com/courses/introduction-to-agent-skills
+        access: public
+        minutes: 60
+        summary: 'Create, configure and share Claude Code skills, and know when a skill is the right extension point.'
+      - key: deeper-deploying-claude-enterprise-with-confidence
+        title: 'Deploying Claude Enterprise with confidence'
+        url: https://academy.claude.com/courses/deploying-claude-enterprise-with-confidence
+        access: public
+        summary: 'Five rollout decisions for Claude Enterprise: structure and identity, access, governance, spend, visibility.'
+      - key: deeper-security-and-governance
+        title: 'Security and Governance'
+        url: https://anthropic-partners.skilljar.com/path/partner-badge-claude-code/security-and-governance
+        access: partner
+        summary: 'Claude Code governance: managed settings, permissions, sandboxing, SSO and data retention.'
+      - key: deeper-model-context-protocol-advanced-topics
+        title: 'Model Context Protocol: Advanced topics'
+        url: https://academy.claude.com/courses/model-context-protocol-advanced-topics
+        access: public
+        minutes: 90
+        summary: 'Advanced MCP: sampling, notifications, roots, transports and stateless scaling.'
+      - key: deeper-the-ai-native-sdlc-playbook
+        title: 'The AI-native SDLC playbook'
+        url: https://academy.claude.com/courses/ai-native-sdlc-playbook
+        access: public
+        minutes: 90
+        summary: 'How to rebuild the software lifecycle around agents, with evals in CI and hooks as approval gates.'
+      - key: deeper-what-is-claude-managed-agents
+        title: 'What is Claude Managed Agents?'
+        url: https://academy.claude.com/tutorials/what-is-claude-managed-agents
+        access: public
+        minutes: 4
+        summary: 'Short tutorial on what Claude Managed Agents (beta) lets you build.'
+      - key: deeper-how-context-affects-claudes-performance-and-cost
+        title: 'How context affects Claude’s performance and cost'
+        url: https://academy.claude.com/tutorials/parametric-memory-and-context
+        access: public
+        minutes: 20
+        summary: 'Short tutorial on training knowledge versus context, and how context drives quality and cost.'

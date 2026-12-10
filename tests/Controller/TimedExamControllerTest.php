@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace App\Tests\Controller;
 
 use App\Enum\Bank;
+use App\Enum\Certification;
 use App\Enum\ExamTopic;
-use App\Quiz\ExamRules;
 use App\Tests\MigratedDatabaseTrait;
 use App\Tests\QuestionFactoryTrait;
 use App\Tests\QuizBrowserTrait;
@@ -108,14 +108,14 @@ final class TimedExamControllerTest extends WebTestCase
 
     public function testADomainThatIsShortPassesItsOpenPlacesToTheOtherDomains(): void
     {
-        $counts = array_fill_keys(array_column(ExamTopic::cases(), 'value'), self::LARGE_DOMAIN_COUNT);
+        $counts = array_fill_keys(array_column(ExamTopic::of(Certification::ClaudeArchitect), 'value'), self::LARGE_DOMAIN_COUNT);
         $counts[ExamTopic::ContextManagement->value] = self::SHORT_DOMAIN_COUNT;
         $this->seedDomains($counts);
 
         $attemptId = $this->startQuiz(self::TIMED_EXAM);
 
         $picked = $this->domainCounts($attemptId);
-        self::assertSame(ExamRules::TIMED_EXAM_LENGTH, array_sum($picked));
+        self::assertSame(Certification::ClaudeArchitect->examLength(), array_sum($picked));
         self::assertSame(self::SHORT_DOMAIN_COUNT, $picked[ExamTopic::ContextManagement->value]);
 
         foreach (self::FULL_DOMAINS as $domain) {
@@ -128,7 +128,7 @@ final class TimedExamControllerTest extends WebTestCase
         $this->seedEveryDomain(self::LARGE_DOMAIN_COUNT);
         $firstId = $this->startQuiz(self::TIMED_EXAM);
 
-        for ($position = 1; ExamRules::TIMED_EXAM_LENGTH >= $position; ++$position) {
+        for ($position = 1; Certification::ClaudeArchitect->examLength() >= $position; ++$position) {
             $this->answer($position, $this->correctKeys($position), ['go' => 'next']);
         }
 
@@ -453,7 +453,7 @@ final class TimedExamControllerTest extends WebTestCase
         self::assertSame(self::SEEDED_QUESTION_COUNT, $attempt['scored_count']);
         self::assertSame(1, $attempt['correct_count']);
         $review = $this->client->followRedirect();
-        self::assertSame('Expired', $review->filter('.attempt-summary dd')->eq(4)->text());
+        self::assertSame('Expired', $review->filter('.attempt-summary dd')->eq(5)->text());
     }
 
     public function testSaveExpiredResultWorksFromANewSession(): void

@@ -8,6 +8,7 @@ use App\Doctrine\DbValue;
 use App\Entity\Question;
 use App\Entity\QuestionCheck;
 use App\Entity\QuestionFix;
+use App\Enum\Certification;
 use App\Enum\CheckFilter;
 use App\Enum\CheckVerdict;
 use App\Enum\ExamTopic;
@@ -20,6 +21,7 @@ use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\ORM\Query\Expr\Join;
 use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
+use LogicException;
 use SortDirection;
 
 /**
@@ -208,31 +210,29 @@ final class QuestionRepository extends ServiceEntityRepository
     }
 
     /**
-     * Returns the live questions a quiz may draw from, by id; an excluded question never comes back, and a question
-     * the answer check doubts only when the pool keeps the doubted ones.
+     * Returns the certification's live questions a quiz may draw from, by id; an excluded question never comes back,
+     * and a question the answer check doubts only when the pool keeps the doubted ones.
      *
      * @param bool $skipsDoubted leave out a current check with another verdict than correct or a trust below high
-     * @param list<ExamTopic> $topics the only exam domains; every domain when empty
+     * @param Certification $certification
+     * @param list<ExamTopic> $topics the only exam domains; every domain of the certification when empty
      *
      * @return list<Question>
      */
-    public function findPool(bool $skipsDoubted, array $topics = []): array
+    public function findPool(bool $skipsDoubted, Certification $certification, array $topics = []): array
     {
+        $topicValues = $this->poolTopicValues($certification, $topics);
         $builder = $this->createQueryBuilder(self::ALIAS);
         $builder->leftJoin(QuestionFix::class, self::FIX_ALIAS, Join::ON, self::FIX_JOIN);
         $builder->andWhere(self::NOT_RETIRED);
         $builder->andWhere(self::NOT_EXCLUDED);
         $builder->setParameter(self::PARAM_EXCLUDED, FixStatus::Excluded->value);
+        $builder->andWhere(self::BY_TOPICS);
+        $builder->setParameter(self::PARAM_TOPICS, $topicValues);
         $builder->orderBy(self::ORDER_FIELD, SortDirection::Ascending);
 
         if ($skipsDoubted) {
             $this->leaveOutDoubted($builder);
-        }
-
-        if ([] !== $topics) {
-            $topicValues = array_map(static fn (ExamTopic $topic): string => $topic->value, $topics);
-            $builder->andWhere(self::BY_TOPICS);
-            $builder->setParameter(self::PARAM_TOPICS, $topicValues);
         }
 
         return $builder->getQuery()->getResult();
@@ -303,7 +303,7 @@ final class QuestionRepository extends ServiceEntityRepository
     }
 
     /**
-     * Builds the browser's query over the questions and their fixes from the filters.
+     * Builds the browser's query over the questions of the filter's certification and their fixes from the filters.
      *
      * @param QuestionFilter $filter
      *
@@ -312,7 +312,10 @@ final class QuestionRepository extends ServiceEntityRepository
     private function browserQuery(QuestionFilter $filter): QueryBuilder
     {
         $result = $this->createQueryBuilder(self::ALIAS);
+        $certificationTopics = ExamTopic::of($filter->certification);
+        $topicValues = $this->topicValues($certificationTopics);
         $result->leftJoin(QuestionFix::class, self::FIX_ALIAS, Join::ON, self::FIX_JOIN);
+        $result->andWhere(self::BY_TOPICS)->setParameter(self::PARAM_TOPICS, $topicValues);
 
         if (false === $filter->includesRetired) {
             $result->andWhere(self::NOT_RETIRED);
@@ -344,6 +347,18 @@ final class QuestionRepository extends ServiceEntityRepository
         }
 
         return $result;
+    }
+
+    /**
+     * Returns the stored values of the exam topics.
+     *
+     * @param list<ExamTopic> $topics
+     *
+     * @return list<string>
+     */
+    private function topicValues(array $topics): array
+    {
+        return array_map(static fn (ExamTopic $topic): string => $topic->value, $topics);
     }
 
     /**
@@ -427,6 +442,32 @@ final class QuestionRepository extends ServiceEntityRepository
         $escaped = str_replace(self::LIKE_SPECIALS, $escapes, $search);
 
         return self::LIKE_ANY . $escaped . self::LIKE_ANY;
+    }
+
+    /**
+     * Returns the values of the domains a pool takes: the given ones, else every domain of the certification; a
+     * domain of another certification is a caller's mistake.
+     *
+     * @param Certification $certification
+     * @param list<ExamTopic> $topics
+     *
+     * @return list<string>
+     */
+    private function poolTopicValues(Certification $certification, array $topics): array
+    {
+        $poolTopics = $topics;
+
+        if ([] === $poolTopics) {
+            $poolTopics = ExamTopic::of($certification);
+        }
+
+        foreach ($poolTopics as $topic) {
+            if ($certification !== $topic->certification()) {
+                throw new LogicException("The exam topic \"{$topic->value}\" is not a domain of {$certification->code()}.");
+            }
+        }
+
+        return $this->topicValues($poolTopics);
     }
 
     /**

@@ -8,11 +8,11 @@ use App\Entity\Attempt;
 use App\Entity\AttemptItem;
 use App\Entity\User;
 use App\Enum\AttemptMode;
+use App\Enum\Certification;
 use App\Enum\ExamTopic;
 use App\Enum\TrustBand;
 use App\Quiz\ActiveAttempt;
 use App\Quiz\EmptyPoolException;
-use App\Quiz\ExamRules;
 use App\Quiz\ExamSummary;
 use App\Quiz\ItemPresenter;
 use App\Quiz\QuizRunner;
@@ -22,6 +22,7 @@ use App\Quiz\QuizSetupParser;
 use App\Repository\AttemptRepository;
 use App\Repository\QuestionCheckRepository;
 use App\Repository\QuestionFixRepository;
+use App\Support\CertificationField;
 use Psr\Clock\ClockInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\RedirectResponse;
@@ -171,8 +172,8 @@ final class QuizController extends AbstractController
     }
 
     /**
-     * Renders the setup form with the setup of the user's newest training or exam run, else with the defaults; a known
-     * "?topic=" value ticks that topic alone. It writes nothing.
+     * Renders the setup form of the user's certification with the setup of the user's newest training or exam run, else
+     * with the defaults; a "?topic=" domain of that certification is ticked alone, one of another goes to the stats.
      *
      * @param Request $request
      * @param User $user
@@ -183,14 +184,19 @@ final class QuizController extends AbstractController
     public function new(Request $request, #[CurrentUser] User $user): Response
     {
         $fields = $request->query->all();
-        $topic = $this->topicOf($fields);
+        $certification = $user->getCertification();
+        $topic = $this->topicOf($fields, $certification);
+        $isForeignTopic = $this->namesForeignTopic($fields, $certification);
 
-        return $this->renderLastSetup($user, [], Response::HTTP_OK, $topic);
+        return match ($isForeignTopic) {
+            true => $this->redirectWithFlash(StatsController::ROUTE_STATS, self::FLASH_ERROR, ExamTopic::MESSAGE_UNKNOWN),
+            false => $this->renderLastSetup($user, [], Response::HTTP_OK, $topic),
+        };
     }
 
     /**
-     * Starts a short training run of the user over the posted exam domain and
-     * opens its first question; an unknown topic or an empty pool goes back to the stats page with a message.
+     * Starts a short training run of the user over the posted domain of the user's certification and opens its first
+     * question; an unknown or foreign topic, a stale page or an empty pool goes back to the stats page with a message.
      *
      * @param Request $request
      * @param User $user
@@ -202,17 +208,21 @@ final class QuizController extends AbstractController
     public function practise(Request $request, #[CurrentUser] User $user): RedirectResponse
     {
         $fields = $request->request->all();
-        $topic = $this->topicOf($fields);
+        $certification = $user->getCertification();
+        $topic = $this->topicOf($fields, $certification);
+        $isStale = CertificationField::isStale($request->request, $certification);
 
-        return match ($topic) {
-            null => $this->redirectWithFlash(StatsController::ROUTE_STATS, self::FLASH_ERROR, ExamTopic::MESSAGE_UNKNOWN),
+        return match (true) {
+            $isStale => $this->redirectWithFlash(StatsController::ROUTE_STATS, self::FLASH_ERROR, CertificationField::MESSAGE_STALE),
+            (null === $topic) => $this->redirectWithFlash(StatsController::ROUTE_STATS, self::FLASH_ERROR, ExamTopic::MESSAGE_UNKNOWN),
             default => $this->startTopicPractice($user, $topic),
         };
     }
 
     /**
-     * Starts an attempt of the user from the posted setup, or shows the form again with its errors (a valid length that
-     * is the setup's default shows as not picked); a timed exam that cannot start shows its error as GET /quiz/new does.
+     * Starts an attempt of the user's certification from the posted setup, or shows the form again with its errors (a
+     * valid length that is the setup's default shows as not picked); a timed exam that cannot start shows its error as
+     * GET /quiz/new does.
      *
      * @param Request $request
      * @param User $user
@@ -223,10 +233,12 @@ final class QuizController extends AbstractController
     #[IsCsrfTokenValid(self::CSRF_START)]
     public function start(Request $request, #[CurrentUser] User $user): Response
     {
-        $parsed = $this->setupParser->parse($request->request);
+        $certification = $user->getCertification();
+        $parsed = $this->setupParser->parse($request->request, $certification);
         $setup = $parsed->setup;
         $errors = $parsed->errors;
-        $isTimedExam = (AttemptMode::TimedExam === $setup?->mode);
+        $isTimedExam = (AttemptMode::TimedExam->value === $parsed->values[QuizSetupParser::FIELD_MODE]);
+        $timedErrors = $errors[Certification::FIELD] ?? [];
         $poolErrors = [];
         $attempt = null;
 
@@ -246,11 +258,12 @@ final class QuizController extends AbstractController
             $this->activeAttempt->remember($attempt);
         }
 
-        $values = $this->setupOptions->postedValues($parsed->values, $errors);
+        $values = $this->setupOptions->postedValues($parsed->values, $errors, $certification);
+        array_push($timedErrors, ...$poolErrors);
 
         return match (true) {
             (null !== $attempt) => $this->redirectToQuestion(self::FIRST_POSITION),
-            $isTimedExam => $this->renderLastSetup($user, $poolErrors, Response::HTTP_UNPROCESSABLE_ENTITY),
+            $isTimedExam => $this->renderLastSetup($user, $timedErrors, Response::HTTP_UNPROCESSABLE_ENTITY),
             default => $this->renderSetup($user, $values, $errors, Response::HTTP_UNPROCESSABLE_ENTITY),
         };
     }
@@ -480,8 +493,8 @@ final class QuizController extends AbstractController
     }
 
     /**
-     * Renders the setup form with the setup of the user's newest training or exam run, else with the defaults; a given
-     * topic becomes the only ticked one.
+     * Renders the setup form with the setup of the user's newest training or exam run of the selected certification,
+     * else with the defaults; a given topic becomes the only ticked one.
      *
      * @param User $user
      * @param list<string> $timedErrors the errors of the timed exam's own form
@@ -492,7 +505,8 @@ final class QuizController extends AbstractController
      */
     private function renderLastSetup(User $user, array $timedErrors, int $status, ?ExamTopic $topic = null): Response
     {
-        $lastAttempt = $this->attemptRepository->findNewestOfModes($user, QuizSetupOptions::MODES);
+        $certification = $user->getCertification();
+        $lastAttempt = $this->attemptRepository->findNewestOfModes($user, $certification, QuizSetupOptions::MODES);
         $lastValues = null;
 
         if (null !== $lastAttempt) {
@@ -518,7 +532,7 @@ final class QuizController extends AbstractController
     }
 
     /**
-     * Renders the setup form with the given values and errors, and the user's open attempt.
+     * Renders the setup form of the user's certification with the given values and errors, and the user's open attempt.
      *
      * @param User $user
      * @param array{mode: string, length: string, skip_doubted: string, topics: list<string>} $values
@@ -542,12 +556,14 @@ final class QuizController extends AbstractController
         $openAttempt = $this->attemptRepository->findNewestActive($user);
         $now = $this->clock->now();
         $response = new Response(status: $status);
-        $longModes = $this->setupOptions->longDefaultModes();
+        $certification = $user->getCertification();
+        $longModes = $this->setupOptions->longDefaultModes($certification);
         $skipDoubtedModes = $this->setupOptions->skipDoubtedModes();
         $opensSummary = $isLastSetup || (null !== $prefilledTopic);
         $firstStep = $this->setupOptions->firstStep($errors, $opensSummary);
-        $topics = ExamTopic::cases();
-        $selectedLength = $this->setupOptions->selectedLength($values);
+        $topics = ExamTopic::of($certification);
+        $lengthPresets = QuizSetup::lengthPresets($certification);
+        $selectedLength = $this->setupOptions->selectedLength($values, $certification);
         $isLengthPicked = (QuizSetupOptions::DEFAULT_LENGTH_VALUE !== $values[QuizSetupParser::FIELD_LENGTH]);
 
         return $this->render(
@@ -559,6 +575,7 @@ final class QuizController extends AbstractController
                 'first_step' => $firstStep,
                 'open_attempt' => $openAttempt,
                 'now' => $now,
+                'certification' => $certification,
                 'topics' => $topics,
                 'prefilled_topic' => $prefilledTopic,
                 'modes' => QuizSetupOptions::MODES,
@@ -568,32 +585,52 @@ final class QuizController extends AbstractController
                 'skip_doubted_off' => QuizSetupParser::SKIP_DOUBTED_OFF,
                 'high_trust_from' => TrustBand::HIGH_FROM,
                 'is_last_setup' => $isLastSetup,
-                'length_presets' => QuizSetup::LENGTH_PRESETS,
+                'length_presets' => $lengthPresets,
                 'selected_length' => $selectedLength,
                 'is_length_picked' => $isLengthPicked,
                 'default_length' => QuizSetup::DEFAULT_LENGTH,
-                'default_long_length' => QuizSetup::DEFAULT_LONG_LENGTH,
-                'timed_exam_length' => ExamRules::TIMED_EXAM_LENGTH,
-                'timed_exam_minutes' => ExamRules::TIMED_EXAM_MINUTES,
             ],
             $response,
         );
     }
 
     /**
-     * Returns the exam topic of the request's topic field; a missing, unknown or non-text value reads as none.
+     * Returns the certification's domain that the request's topic field names; a missing, unknown or non-text value
+     * and a domain of another certification read as none.
      *
      * @param array<string, mixed> $fields the query or the posted fields
+     * @param Certification $certification
      *
      * @return ExamTopic|null
      */
-    private function topicOf(array $fields): ?ExamTopic
+    private function topicOf(array $fields, Certification $certification): ?ExamTopic
     {
         $result = null;
         $value = $fields[ExamTopic::FIELD] ?? null;
 
         if (is_string($value)) {
-            $result = ExamTopic::tryFrom($value);
+            $result = ExamTopic::tryOf($value, $certification);
+        }
+
+        return $result;
+    }
+
+    /**
+     * Tells whether the request's topic field names a domain of another certification (a link from before a switch).
+     *
+     * @param array<string, mixed> $fields the query or the posted fields
+     * @param Certification $certification
+     *
+     * @return bool
+     */
+    private function namesForeignTopic(array $fields, Certification $certification): bool
+    {
+        $result = false;
+        $value = $fields[ExamTopic::FIELD] ?? null;
+
+        if (is_string($value)) {
+            $named = ExamTopic::tryFrom($value);
+            $result = (null !== $named) && ($certification !== $named->certification());
         }
 
         return $result;

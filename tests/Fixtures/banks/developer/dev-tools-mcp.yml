@@ -1,0 +1,19 @@
+categories:
+  - name: "8.1 Tool definitions"
+    questions:
+      - id: "D8O1-01"
+        type: "single"
+        question: "Which field of a tool definition holds its parameters?"
+        answers:
+          - { value: "input_schema", correct: true }
+          - { value: "parameters", correct: false }
+        explanation: "A tool definition has a name, a description and an input_schema."
+        documentation: "https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview"
+      - id: "D8O1-02"
+        type: "true-false"
+        question: "The first matching route wins."
+        answers:
+          - { value: "True", correct: true }
+          - { value: "False", correct: false }
+        explanation: "The same text as a question of the categories fixture, in another certification."
+        documentation: "https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview"

@@ -1,0 +1,190 @@
+# Roadmap of Claude Certified Developer - Foundations (CCDV-F). Format and rules: README.md in this folder.
+# A key never changes once it is shipped: the stored ticks of the users point at it.
+certification: ccdv-f
+stages:
+  - key: core
+    title: Core courses
+    items:
+      - key: core-ai-capabilities-and-limitations
+        title: 'AI Capabilities and Limitations'
+        url: https://academy.claude.com/courses/ai-capabilities-and-limitations
+        access: public
+        minutes: 210
+        summary: 'How a language model predicts, what it knows, how it holds context, and where its limits are.'
+      - key: core-ai-fluency-for-builders
+        title: 'AI Fluency for Builders'
+        url: https://academy.claude.com/courses/ai-fluency-for-builders
+        access: public
+        minutes: 45
+        summary: 'The four habits of delegation, description, discernment and diligence, applied to people who build with AI.'
+      - key: core-claude-platform-and-model-foundations
+        title: 'Claude Platform and Model Foundations'
+        url: https://anthropic-partners.skilljar.com/path/claude-developer/claude-platform-model-foundations
+        access: partner
+        minutes: 59
+        summary: 'Four choices made before the prompt: where you use Claude, which features, which model, and what context.'
+      - key: core-choosing-the-right-claude-model
+        title: 'Choosing the right Claude model'
+        url: https://academy.claude.com/tutorials/choosing-the-right-claude-model
+        access: public
+        minutes: 7
+        summary: 'What each Claude model is best at and how each one uses your rate limit.'
+  - key: role
+    title: Role courses
+    items:
+      - key: role-claude-platform-101
+        title: 'Claude Platform 101'
+        url: https://academy.claude.com/courses/claude-platform-101
+        access: public
+        minutes: 90
+        summary: 'The Claude API from the first call to the agent loop, tool use, thinking, skills, MCP, context and managed agents.'
+      - key: role-claude-code-101
+        title: 'Claude Code 101'
+        url: https://academy.claude.com/courses/claude-code-101
+        access: public
+        minutes: 90
+        summary: 'Install Claude Code and learn its workflow: explore, plan, code, commit, plus project memory, subagents, skills, MCP, hooks.'
+      - key: role-claude-code-in-action
+        title: 'Claude Code in action'
+        url: https://academy.claude.com/courses/claude-code-in-action
+        access: public
+        minutes: 60
+        summary: 'Long, less supervised Claude Code sessions: steering, verification, permission modes, hooks, headless runs, GitHub Actions.'
+      - key: role-introduction-to-model-context-protocol
+        title: 'Introduction to Model Context Protocol'
+        url: https://academy.claude.com/courses/introduction-to-model-context-protocol
+        access: public
+        minutes: 60
+        summary: 'Build an MCP server and client in Python with tools, resources and prompts, and test with the Inspector.'
+      - key: role-introduction-to-agent-skills
+        title: 'Introduction to agent skills'
+        url: https://academy.claude.com/courses/introduction-to-agent-skills
+        access: public
+        minutes: 60
+        summary: 'Create, configure and share Claude Code skills, and know when a skill is the right extension point.'
+      - key: role-introduction-to-subagents
+        title: 'Introduction to subagents'
+        url: https://academy.claude.com/courses/introduction-to-subagents
+        access: public
+        minutes: 45
+        summary: 'When to split work across Claude Code subagents and how to design each one.'
+  - key: prep
+    title: Exam prep courses
+    items:
+      - key: prep-mso-foundations
+        title: 'MSO Foundations'
+        url: https://anthropic-partners.skilljar.com/path/claude-certified-developer-foundations/mso-foundations
+        access: partner
+        minutes: 57
+        summary: 'Model fundamentals the rest of the prep builds on: tokens, context budget, sampling, model tiers, SDK or REST.'
+      - key: prep-production-grade-prompting-agents-tool-use
+        title: 'Production-Grade Prompting, Agents & Tool Use'
+        url: https://anthropic-partners.skilljar.com/path/claude-certified-developer-foundations/production-grade-prompting-agents-tool-use
+        access: partner
+        minutes: 209
+        summary: 'A first production integration: reliable prompts, tool schemas, the tool-use loop, context and agent loops.'
+      - key: prep-claude-code-mcp-integration
+        title: 'Claude Code, MCP & Integration'
+        url: https://anthropic-partners.skilljar.com/path/claude-certified-developer-foundations/claude-code-mcp-integration
+        access: partner
+        minutes: 142
+        summary: 'Make an integration configurable, shareable and safe: permissions, project context, skills, plugins, MCP.'
+      - key: prep-production-engineering-evals-security
+        title: 'Production Engineering, Evals & Security'
+        url: https://anthropic-partners.skilljar.com/path/claude-certified-developer-foundations/production-engineering-evals-security
+        access: partner
+        minutes: 211
+        summary: 'Prove an agent holds in production: eval suites, tracing, cost and latency budgets, injection and secret defense.'
+      - key: prep-accelerators-ip-contribution
+        title: 'Accelerators & IP Contribution'
+        url: https://anthropic-partners.skilljar.com/path/claude-certified-developer-foundations/accelerators-ip-contribution
+        access: partner
+        minutes: 155
+        summary: 'Turn a working build into a reusable accelerator that survives review and redeployment.'
+  - key: exam-guide
+    title: Exam guide
+    items:
+      - key: exam-guide-pdf
+        title: 'Claude Certified Developer - Foundations Exam Guide'
+        url: https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf
+        access: public
+        summary: 'The official exam guide as a PDF, linked from the certifications table of the Partner Academy.'
+  - key: practice
+    title: Practise in this app
+    kind: practice
+  - key: register
+    title: Register for the exam
+    items:
+      - key: register-eligibility
+        title: 'Who can take an exam'
+        url: https://anthropic-partners.skilljar.com/page/certification-eligibility
+        access: public
+        summary: 'Exams are open to people who work at organizations in the Claude Partner Network; you need to be 18 or older and have a government-issued ID.'
+      - key: register-certification
+        title: 'Claude Certified Developer - Foundations'
+        url: https://anthropic-partners.skilljar.com/claude-certified-developer-foundations-certification
+        access: partner
+        summary: 'The certification page: choose the exam and pay there; Anthropic then emails a Pearson VUE link to book a slot, online or at a test center.'
+  - key: deeper
+    title: Go deeper
+    optional: true
+    items:
+      - key: deeper-building-with-the-claude-api
+        title: 'Building with the Claude API'
+        url: https://academy.claude.com/courses/building-with-the-claude-api
+        access: public
+        minutes: 540
+        summary: 'The full Claude API course; the parts on prompt evaluation, tool use and prompt caching matter most.'
+      - key: deeper-claude-with-amazon-bedrock
+        title: 'Claude with Amazon Bedrock'
+        url: https://academy.claude.com/courses/claude-with-amazon-bedrock
+        access: public
+        minutes: 480
+        summary: 'The Claude API syllabus taught on Amazon Bedrock.'
+      - key: deeper-claude-with-google-clouds-vertex-ai
+        title: 'Claude with Google Cloud’s Vertex AI'
+        url: https://academy.claude.com/courses/claude-with-google-cloud-s-vertex-ai
+        access: public
+        minutes: 510
+        summary: 'The Claude API syllabus taught on Google Cloud (Vertex AI).'
+      - key: deeper-model-context-protocol-advanced-topics
+        title: 'Model Context Protocol: Advanced topics'
+        url: https://academy.claude.com/courses/model-context-protocol-advanced-topics
+        access: public
+        minutes: 90
+        summary: 'Advanced MCP: sampling, notifications, roots, transports and stateless scaling.'
+      - key: deeper-the-ai-native-sdlc-playbook
+        title: 'The AI-native SDLC playbook'
+        url: https://academy.claude.com/courses/ai-native-sdlc-playbook
+        access: public
+        minutes: 90
+        summary: 'How to rebuild the software lifecycle around agents, with evals in CI and hooks as approval gates.'
+      - key: deeper-what-is-claude-managed-agents
+        title: 'What is Claude Managed Agents?'
+        url: https://academy.claude.com/tutorials/what-is-claude-managed-agents
+        access: public
+        minutes: 4
+        summary: 'Short tutorial on what Claude Managed Agents (beta) lets you build.'
+      - key: deeper-choosing-the-right-effort-level-in-claude-code
+        title: 'Choosing the right effort level in Claude Code'
+        url: https://academy.claude.com/tutorials/choosing-the-right-effort-level-in-claude-code
+        access: public
+        summary: 'Short tutorial on matching the Claude Code effort level to the task.'
+      - key: deeper-using-claude-code-remote-control
+        title: 'Using Claude Code Remote Control'
+        url: https://academy.claude.com/tutorials/using-claude-code-remote-control
+        access: public
+        minutes: 3
+        summary: 'Short tutorial on steering a Claude Code session from another device.'
+      - key: deeper-how-context-affects-claudes-performance-and-cost
+        title: 'How context affects Claude’s performance and cost'
+        url: https://academy.claude.com/tutorials/parametric-memory-and-context
+        access: public
+        minutes: 20
+        summary: 'Short tutorial on training knowledge versus context, and how context drives quality and cost.'
+      - key: deeper-tokens-why-some-inputs-cost-more-than-others
+        title: 'Tokens: why some inputs cost more than others'
+        url: https://academy.claude.com/tutorials/tokens-and-embeddings
+        access: public
+        minutes: 15
+        summary: 'Short tutorial on tokens and why some inputs cost more.'

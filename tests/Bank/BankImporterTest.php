@@ -68,19 +68,22 @@ final class BankImporterTest extends KernelTestCase
         parent::tearDown();
     }
 
-    public function testImportsTheCommittedBank(): void
+    public function testImportsTheCommittedBanks(): void
     {
         $reports = $this->importRealBanks();
 
-        $report = $reports[Pack::ClaudeArchitect->value];
-        self::assertGreaterThan(0, $report->questionCount);
-        self::assertSame($report->questionCount, $report->insertedCount);
-        self::assertSame(0, $report->duplicateCount);
-        self::assertSame(0, $report->invalidCount);
+        foreach (Pack::publicPacks() as $pack) {
+            $report = $reports[$pack->value];
+            self::assertGreaterThan(0, $report->questionCount, $pack->value);
+            self::assertSame($report->questionCount, $report->insertedCount, $pack->value);
+            self::assertSame(0, $report->duplicateCount, $pack->value);
+            self::assertSame(0, $report->invalidCount, $pack->value);
+            self::assertSame($report->questionCount, $this->countRows($pack->bank()), $pack->value);
+        }
+
         self::assertArrayNotHasKey(Pack::Private->value, $reports);
-        self::assertSame($report->questionCount, $this->countRows(Bank::ClaudeArchitect));
         self::assertSame(0, $this->countRows(Bank::Private));
-        self::assertSame(1, $this->fetchInt($this->connection, 'SELECT COUNT(*) FROM bank_import'));
+        self::assertSame(count(Pack::publicPacks()), $this->fetchInt($this->connection, 'SELECT COUNT(*) FROM bank_import'));
         $unexplained = $this->fetchInt($this->connection, 'SELECT COUNT(*) FROM question WHERE explanation IS NULL OR doc_url IS NULL');
         self::assertSame(0, $unexplained);
         $topics = $this->connection->fetchFirstColumn('SELECT DISTINCT exam_topic FROM question ORDER BY exam_topic');

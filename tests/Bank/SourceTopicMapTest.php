@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Bank;
 
 use App\Bank\SourceTopicMap;
+use App\Enum\Certification;
 use App\Enum\ExamTopic;
 use App\Enum\Relevance;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -23,6 +24,14 @@ final class SourceTopicMapTest extends TestCase
         yield 'claude code' => ['claude-code', ExamTopic::ClaudeCode];
         yield 'prompt engineering' => ['prompt-engineering', ExamTopic::PromptEngineering];
         yield 'context management' => ['context-management', ExamTopic::ContextManagement];
+        yield 'developer: agents and workflows' => ['dev-agents-workflows', ExamTopic::DevAgentsWorkflows];
+        yield 'developer: applications' => ['dev-applications-integration', ExamTopic::DevApplicationsIntegration];
+        yield 'developer: claude code' => ['dev-claude-code', ExamTopic::DevClaudeCode];
+        yield 'developer: eval' => ['dev-eval-testing-debugging', ExamTopic::DevEvalTestingDebugging];
+        yield 'developer: model selection' => ['dev-model-selection', ExamTopic::DevModelSelection];
+        yield 'developer: prompt and context' => ['dev-prompt-context', ExamTopic::DevPromptContext];
+        yield 'developer: security' => ['dev-security-safety', ExamTopic::DevSecuritySafety];
+        yield 'developer: tools' => ['dev-tools-mcp', ExamTopic::DevToolsMcp];
     }
 
     #[DataProvider('domainFiles')]
@@ -34,19 +43,40 @@ final class SourceTopicMapTest extends TestCase
         self::assertSame(Relevance::Current, $assignment->relevance);
     }
 
-    public function testEveryDomainHasExactlyOneFileNameInTheOrderOfTheExamGuide(): void
+    /**
+     * @return iterable<string, array{Certification}>
+     */
+    public static function certifications(): iterable
     {
-        $map = new SourceTopicMap();
-        $topics = array_map(static fn (string $name): ExamTopic => $map->fileTopic($name)->topic, array_keys(SourceTopicMap::FILE_TOPICS));
-
-        self::assertSame(ExamTopic::cases(), $topics);
+        foreach (Certification::cases() as $certification) {
+            yield $certification->value => [$certification];
+        }
     }
 
-    public function testFileNameIsTheDomainValueWithHyphens(): void
+    #[DataProvider('certifications')]
+    public function testEveryDomainHasExactlyOneFileNameInTheOrderOfTheExamGuide(Certification $certification): void
     {
-        $names = array_map(static fn (ExamTopic $topic): string => str_replace('_', '-', $topic->value), ExamTopic::cases());
+        $topics = [];
+
+        foreach (SourceTopicMap::FILE_TOPICS as [$topic]) {
+            if ($certification === $topic->certification()) {
+                $topics[] = $topic;
+            }
+        }
+
+        self::assertSame(ExamTopic::of($certification), $topics);
+    }
+
+    public function testFileNameIsTheDomainValueWithHyphensSoNoTwoCertificationsShareAName(): void
+    {
+        $names = [];
+
+        foreach (SourceTopicMap::FILE_TOPICS as [$topic]) {
+            $names[] = str_replace('_', '-', $topic->value);
+        }
 
         self::assertSame($names, array_keys(SourceTopicMap::FILE_TOPICS));
+        self::assertSame($names, array_values(array_unique($names)));
     }
 
     public function testUnknownFileFails(): void

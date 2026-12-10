@@ -18,6 +18,20 @@
 
     <h1>New quiz</h1>
 
+    {#- The exam this page sets up: the signed-in user's certification, with the switch (its own form, outside the forms
+        below: forms never nest). The start forms post the code of this page, so a tab from before a switch is refused
+        (the error below); the posted code never picks the certification. -#}
+    <section class="setup-certification card" aria-labelledby="setup-certification-title" data-certification="{{ certification.value }}">
+        <p class="mt-0 mb-2" id="setup-certification-title">Certification: <strong>{{ certification.label }}</strong> ({{ certification.code }})</p>
+        {% for error in errors.certification ?? [] %}
+            <p class="certification-error alert alert-error" role="alert">{{ error }}</p>
+        {% endfor %}
+        <details class="certification-switch">
+            <summary class="tap-link">Switch the certification</summary>
+            {% include '_certification_switch.html.twig' with {variant: 'inline', return_to: 'app_quiz_new'} only %}
+        </details>
+    </section>
+
     {% if open_attempt and open_attempt.isExpiredAt(now) %}
         <p class="alert alert-notice">
             A timed exam ran out of time at {{ open_attempt.deadlineAt|date('Y-m-d H:i') }} UTC. Starting a new quiz saves its result first.
@@ -33,6 +47,7 @@
         script opens it too and adds is-wizard. -#}
     <form class="setup-form grid gap-4" method="post" action="{{ path('app_quiz_start') }}" data-wizard data-wizard-first-step="{{ first_step }}">
         <input type="hidden" name="_token" value="{{ csrf_token('quiz-start') }}">
+        <input type="hidden" name="certification" value="{{ certification.value }}">
 
         {#- A done step is a link back to it; the script adds its href and the state text. -#}
         <ol class="wizard-only wizard-steps" aria-label="Steps">
@@ -84,7 +99,7 @@
             {% endif %}
             {#- The preset buttons start at the length the server keeps, else at the setup's default (selected_length); until
                 the user picks one (data-length-picked), the script moves the default along with the mode. -#}
-            <fieldset class="card mb-0" data-wizard-required="{{ constant('App\\Quiz\\QuizSetupParser::ERROR_LENGTH') }}" data-wizard-length data-length-picked="{{ is_length_picked ? 'true' : 'false' }}" data-default-length="{{ default_length }}" data-long-default-length="{{ default_long_length }}" aria-describedby="setup-length-error length-hint">
+            <fieldset class="card mb-0" data-wizard-required="{{ constant('App\\Quiz\\QuizSetupParser::ERROR_LENGTH') }}" data-wizard-length data-length-picked="{{ is_length_picked ? 'true' : 'false' }}" data-default-length="{{ default_length }}" data-long-default-length="{{ certification.examLength }}" aria-describedby="setup-length-error length-hint">
                 {#- A floated legend sits inside the card, not on its border; the errors and the presets clear it. -#}
                 <legend class="float-left mb-2 w-full font-medium">Questions</legend>
                 <div class="clear-both">
@@ -99,7 +114,7 @@
                         {% endfor %}
                     </div>
                 </div>
-                <p class="hint mb-0" id="length-hint">The default: {{ default_long_length }} for an exam, the length of the real exam; else {{ default_length }}. It follows the mode until you pick a length.</p>
+                <p class="hint mb-0" id="length-hint">The default: {{ certification.examLength }} for an exam, the length of the real exam; else {{ default_length }}. It follows the mode until you pick a length.</p>
             </fieldset>
 
             {#- The hidden field posts "off" for an unticked box, so the server tells it from a form without the box (the
@@ -148,10 +163,10 @@
         the wizard starts it. -#}
     <section class="timed-offer card mt-8 mb-0" aria-labelledby="timed-offer-title">
         <h2 id="timed-offer-title">Or the timed exam</h2>
-        <p class="hint">{{ timed_exam_length }} questions in {{ timed_exam_minutes }} minutes, the length and the time of the real exam, drawn from every domain by the exam weights. You can go back and flag questions. The verdicts show at the end. It skips the questions the answer check doubts.</p>
+        <p class="hint">{{ certification.examLength }} questions in {{ certification.examMinutes }} minutes, the length and the time of the real exam, drawn from every domain by the exam weights. You can go back and flag questions. The verdicts show at the end. It skips the questions the answer check doubts.</p>
         {% for error in timed_errors %}
             <p class="alert alert-error" role="alert" tabindex="-1" data-timed-error>{{ error }}</p>
         {% endfor %}
-        {% include 'quiz/_timed_start.html.twig' with {length: timed_exam_length, minutes: timed_exam_minutes, button_class: 'btn-secondary'} only %}
+        {% include 'quiz/_timed_start.html.twig' with {certification: certification, button_class: 'btn-secondary'} only %}
     </section>
 {% endblock %}

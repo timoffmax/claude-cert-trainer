@@ -1,0 +1,24 @@
+{#- One linked step of a roadmap stage: the link (it leaves the app, so it opens in a new tab without an opener or a
+    referrer), who can open it, its duration and summary, and the small POST form that marks it as done or undoes
+    that. Variables: item, is_done, certification. -#}
+<li class="roadmap-item{{ is_done ? ' is-done' : '' }} flex flex-col gap-2 border-b border-line py-3 last:border-b-0 sm:flex-row sm:items-start sm:justify-between sm:gap-4" id="item-{{ item.key }}">
+    <div class="min-w-0">
+        <p class="m-0 flex flex-wrap items-baseline gap-x-2 gap-y-1">
+            <a class="roadmap-link font-semibold" href="{{ item.url }}" target="_blank" rel="noopener noreferrer">{{ item.title }}</a>
+            <span class="roadmap-access is-{{ item.access.value }} rounded-full border border-line px-2 text-sm text-muted">{{ item.access.label }}</span>
+            {% if item.minutes is not null %}
+                <span class="roadmap-minutes text-sm text-muted">{% include 'roadmap/_duration.html.twig' with {minutes: item.minutes} only %}</span>
+            {% endif %}
+        </p>
+        {% if item.summary is not null %}
+            <p class="roadmap-summary hint mb-0">{{ item.summary }}</p>
+        {% endif %}
+    </div>
+    <form class="roadmap-tick shrink-0" method="post" action="{{ path('app_roadmap_tick') }}">
+        <input type="hidden" name="_token" value="{{ csrf_token('roadmap-tick') }}">
+        <input type="hidden" name="certification" value="{{ certification.value }}">
+        <input type="hidden" name="item" value="{{ item.key }}">
+        <input type="hidden" name="done" value="{{ is_done ? '0' : '1' }}">
+        <button type="submit" class="btn btn-secondary" aria-pressed="{{ is_done ? 'true' : 'false' }}">{{ is_done ? 'Done - undo' : 'Mark as done' }}<span class="visually-hidden">: {{ item.title }}</span></button>
+    </form>
+</li>

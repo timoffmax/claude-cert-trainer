@@ -1,0 +1,692 @@
+categories:
+  - name: "6.1 Context management for long-running sessions"
+    questions:
+      - id: "D6O1-01"
+        type: "single"
+        question: "A team keeps a rule file in `.claude/rules/` with `paths:` frontmatter for `src/api/**`. It says that no commit may be created without a changelog entry. In long Claude Code sessions the rule is followed at first, but after an automatic compaction Claude commits without a changelog entry until it happens to open a file under `src/api/` again. The rule must hold for the whole session, whatever files are open. Which change fixes this?"
+        answers:
+          - { value: "Run `/compact` by hand with an instruction to keep the changelog rule in the summary", correct: false }
+          - { value: "Remove the `paths:` frontmatter from the rule file so that the rule is no longer path-scoped", correct: true }
+          - { value: "Raise the auto-compact window so that the automatic compaction runs later in the session", correct: false }
+          - { value: "Repeat the changelog rule in the chat prompt at the start of every long task in the session", correct: false }
+        explanation: >-
+          A path-scoped rule loads into the message history when Claude touches a matching file, so compaction
+          summarizes it away; the project-root CLAUDE.md and unscoped rules are reloaded from disk after every
+          compaction. A focused `/compact` still leaves the rule as summarized history, a later auto-compact only
+          delays the same loss, and a rule typed into the chat is conversation content that the next compaction
+          summarizes as well.
+        documentation: "https://code.claude.com/docs/en/context-window#what-survives-compaction"
+      - id: "D6O1-02"
+        type: "single"
+        question: "A code-migration agent on the Messages API has made 140 tool calls in one conversation. A token count shows that about 80% of the input is file contents from old `read_file` results that the agent has already processed. The assistant's reasoning and the user's decisions from earlier turns must reach the model word for word, because later steps quote them. Which technique fits this session best?"
+        answers:
+          - { value: "Enable threshold compaction so that the API replaces the older turns with a summary", correct: false }
+          - { value: "Delete the oldest messages in the client until the request fits a fixed token budget", correct: false }
+          - { value: "Enable the tool result clearing strategy in `context_management.edits` of the request", correct: true }
+          - { value: "Move the conversation to a model with a larger context window and keep all of the history", correct: false }
+        explanation: >-
+          Tool result clearing removes the oldest tool results and puts a placeholder in their place, while the
+          assistant and user text of those turns stays as it was, so it prunes exactly the dead weight. Compaction
+          summarizes the older turns, so the wording that must stay exact is lost; deleting the oldest messages
+          drops the user's decisions too; a larger window keeps the irrelevant file contents in the prompt, where
+          they still cost tokens and weaken the model's focus.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/context-editing#tool-result-clearing"
+      - id: "D6O1-03"
+        type: "single"
+        question: "An autonomous coding agent in a team's own harness works on one task over many context windows. Each new window starts from a compaction summary. The summaries often name the wrong failing tests, and the agent then repeats finished work. The exact state already exists on disk: `tests.json` with the status of each test, a `progress.txt` file and the git log. Which change is the most effective?"
+        answers:
+          - { value: "Lower the compaction trigger so that each summary covers a shorter part of the conversation", correct: false }
+          - { value: "Start each window fresh with a prompt to read `tests.json`, `progress.txt` and the git log first", correct: true }
+          - { value: "Ask in the summarization prompt for a longer summary that lists the status of every test", correct: false }
+          - { value: "Exclude the test runner from tool result clearing so that all test output stays in context", correct: false }
+        explanation: >-
+          When the state lives in files and git, a brand-new context window with prescriptive start instructions
+          lets the model rebuild the exact state from the source of truth; the prompting guide names this as an
+          alternative to compaction when the state is on the filesystem. A lower trigger and a longer summary
+          still pass the state through a lossy summary, and test output kept in context grows the context
+          without making the summary more exact.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices"
+      - id: "D6O1-04"
+        type: "single"
+        question: |
+          A long-running agent uses prompt caching. After the team added this edit, `cache_read_input_tokens` fell to almost zero and `cache_creation_input_tokens` is high on nearly every request once the conversation is over 30,000 tokens:
+          ```
+          "context_management": {"edits": [{
+            "type": "clear_tool_uses_20250919",
+            "trigger": {"type": "input_tokens", "value": 30000},
+            "keep": {"type": "tool_uses", "value": 3}
+          }]}
+          ```
+          Which change restores most of the cache reads and keeps the context small?
+        answers:
+          - { value: "Add `clear_at_least` with a token value so that each clearing removes a large block or does not run", correct: true }
+          - { value: "Add `clear_tool_inputs: true` so that the tool call parameters are cleared with the results", correct: false }
+          - { value: "Switch the cache breakpoints to the one-hour TTL so that entries survive between the turns", correct: false }
+          - { value: "Lower `keep` to one tool use so that less tool content is left in the prompt after a clearing", correct: false }
+        explanation: >-
+          Clearing tool results changes the prompt prefix and so invalidates the cache from that point; above the
+          trigger this edit clears one more old result on almost every turn. `clear_at_least` makes the strategy
+          run only when it can remove at least that many tokens, so the cache is rewritten rarely and reused in
+          between. Clearing the tool inputs or lowering `keep` changes how much is removed but not how often the
+          prefix changes, and a longer TTL does not help because the entries are invalidated by changed content,
+          not by expiry.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/context-editing#configuration-options-for-tool-result-clearing"
+      - id: "D6O1-05"
+        type: "single"
+        question: "A request enables threshold compaction with `pause_after_compaction` set to `true`, because the harness wants to re-insert the last two messages after each summary. The input tokens reach the trigger and the API writes the summary. Which `stop_reason` does the response normally carry when the API pauses at this point?"
+        answers:
+          - { value: "`pause_turn`", correct: false }
+          - { value: "`end_turn`", correct: false }
+          - { value: "`model_context_window_exceeded`", correct: false }
+          - { value: "`compaction`", correct: true }
+        explanation: >-
+          With `pause_after_compaction` the API returns the message right after the `compaction` block with the
+          stop reason `compaction`, so the client can add content before the response continues. `pause_turn`
+          marks a server-tool loop that reached its iteration limit, `model_context_window_exceeded` a response
+          that filled the context window, and `end_turn` a normal finish. The docs also advise to look for the
+          `compaction` block itself, because a blocked summary ends with `refusal`.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/compaction-threshold#pausing-after-compaction"
+      - id: "D6O1-06"
+        type: "single"
+        question: |
+          A chat backend enables threshold compaction. After the first compaction, `usage.iterations` shows a new `compaction` entry on almost every later request, and the input size never stays low. The loop stores each turn like this:
+          ```
+          text_blocks = [b for b in response.content if b.type == "text"]
+          messages.append({"role": "assistant", "content": text_blocks})
+          ```
+          Which change fixes this?
+        answers:
+          - { value: "Set `pause_after_compaction` to `true` and send the request again after each pause", correct: false }
+          - { value: "Raise the `trigger` value so that the conversation reaches the threshold less often", correct: false }
+          - { value: "Append the complete `response.content`, with the `compaction` block, to `messages`", correct: true }
+          - { value: "Copy the summary text into the `system` prompt and keep the list of messages as it is", correct: false }
+        explanation: >-
+          The `compaction` block must go back to the API: when a request holds one, the API ignores all content
+          before it and continues from the summary. The filter drops the block, so the full history is sent again
+          and reaches the trigger on every request. A pause or a higher trigger does not put the block back, and
+          a summary in the system prompt leaves the whole old history in `messages`.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/compaction-threshold"
+      - id: "D6O1-07"
+        type: "multiple"
+        question: "A developer plans to move noisy research work in Claude Code into a custom subagent and wants to know what the subagent starts with. The subagent is not a fork. Which statements about its initial context are correct? (choose 2)"
+        answers:
+          - { value: "It does not receive the conversation history of the main session", correct: true }
+          - { value: "It loads the CLAUDE.md files that the main conversation loads", correct: true }
+          - { value: "It receives the contents of the files that Claude already read in the main session", correct: false }
+          - { value: "It loads the auto memory of the main conversation at its start", correct: false }
+          - { value: "It keeps the skills that were invoked earlier in the main conversation", correct: false }
+        explanation: >-
+          A non-fork subagent starts with a fresh, isolated context window: its own system prompt, the task
+          message that Claude writes, the CLAUDE.md hierarchy and a git status snapshot. It does not get the
+          conversation history, the files already read or the skills already invoked, and the main
+          conversation's auto memory is not loaded. A rule that the subagent must follow and that is in none of
+          these places has to be restated in the delegation prompt.
+        documentation: "https://code.claude.com/docs/en/sub-agents"
+      - id: "D6O1-08"
+        type: "single"
+        question: "A developer asks Claude Code to fix a date-parsing bug. Claude changes the wrong module. The developer corrects it twice in the same session, and the third attempt repeats the first mistake. The developer now knows which function holds the bug, and nothing else in the conversation is needed. What is the best next step?"
+        answers:
+          - { value: "Send a third correction with stronger wording that forbids changes to the wrong module", correct: false }
+          - { value: "Run `/compact` with a focus on the bug so that the three attempts are kept as a summary", correct: false }
+          - { value: "Raise the effort level and ask Claude to think again about the two corrections it received", correct: false }
+          - { value: "Run `/clear` and write one new prompt that names the function and what the fix must do", correct: true }
+        explanation: >-
+          After two failed corrections the conversation holds failed attempts that Claude keeps re-reading, so a
+          fresh context with one prompt that folds in what was learned works better than another correction. A
+          third correction adds to the same polluted history, a compaction carries a summary of the failed
+          attempts forward although none of it is needed, and more effort does not remove the misleading history.
+        documentation: "https://code.claude.com/docs/en/best-practices"
+      - id: "D6O1-09"
+        type: "single"
+        question: "In a long Claude Code refactoring session, each run of the integration suite prints about 40,000 tokens of log output into the conversation. Only the names and error messages of the failing tests matter for the next step. After six runs the session compacts often and Claude starts to forget design decisions from the first hour. Which change addresses the cause?"
+        answers:
+          - { value: "Delegate each test run to a subagent that reports only the failing tests with their error messages", correct: true }
+          - { value: "Run `/clear` after each test run and describe the refactoring plan again in the next prompt", correct: false }
+          - { value: "Run `/compact` after each test run so that the log output is summarized at once", correct: false }
+          - { value: "Add the design decisions to the chat again each time Claude gives an answer that conflicts with them", correct: false }
+        explanation: >-
+          A subagent runs in its own context window, so the verbose output stays there and only the short summary
+          returns to the main conversation; the logs never enter the context that holds the design decisions.
+          `/clear` throws away the task state on every run, a compaction after each run is a large request that
+          also summarizes the decisions again and again, and repeating the decisions treats the symptom while the
+          logs keep filling the context.
+        documentation: "https://code.claude.com/docs/en/sub-agents"
+      - id: "D6O1-10"
+        type: "single"
+        question: |
+          A support agent uses threshold compaction. The team wanted the summaries to keep ticket numbers and added one field to the edit:
+          ```
+          {"type": "compact_20260112",
+           "instructions": "Keep every ticket number."}
+          ```
+          Since then the summaries list ticket numbers, but the agent no longer knows what it already did or what the next step is. What is the most likely cause?
+        answers:
+          - { value: "The `instructions` text is only applied when `pause_after_compaction` is also set to `true`", correct: false }
+          - { value: "The summary is limited to the length of the `instructions` text, so it has no room for state", correct: false }
+          - { value: "The `instructions` value replaces the default summarization prompt completely", correct: true }
+          - { value: "The default trigger is too high, so the summary is written after the state has left the window", correct: false }
+        explanation: >-
+          Custom `instructions` do not add to the default summarization prompt; they replace it, so the model was
+          told only to keep ticket numbers and no longer to record the task state and next steps. The fix is a
+          full summarization prompt that names everything a later turn needs. `pause_after_compaction` is
+          independent of `instructions`, there is no length rule tied to the instruction text, and the trigger
+          decides when the summary is written, not what it contains.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/compaction-threshold"
+  - name: "6.2 Prompt revision"
+    questions:
+      - id: "D6O2-01"
+        type: "single"
+        question: "A voice assistant sends Claude's answers to a text-to-speech engine. The system prompt says `Do not use markdown.` The regression suite shows that 12% of the answers still contain bullet lists or symbols that the engine reads aloud badly. Which revision of the instruction is the most likely to close the gap?"
+        answers:
+          - { value: "Write the rule in capitals and repeat it at the start and at the end of the system prompt", correct: false }
+          - { value: "State that the answer is read aloud by a text-to-speech engine and must be plain flowing sentences", correct: true }
+          - { value: "Keep the instruction and lower the `temperature` so that the answers vary less between runs", correct: false }
+          - { value: "Keep the instruction and add a list of twenty markdown symbols that the model must not use", correct: false }
+        explanation: >-
+          Two documented techniques apply: say what to do instead of what not to do, and give the reason, so the
+          model can generalize to symbols and structures that the rule did not name. Capitals and repetition add
+          emphasis without information, a lower temperature makes the same misreading more stable, and a list of
+          forbidden symbols is still a negative rule that misses every case it does not name.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices"
+      - id: "D6O2-02"
+        type: "single"
+        question: "A prompt that writes product descriptions holds one example, a description of a hiking boot. The regression run shows that the format is now correct, but 30% of the outputs for kitchen and office products reuse phrases such as 'built for rough terrain'. An earlier version without any example failed the format checks. Which revision fixes the new failure and keeps the format?"
+        answers:
+          - { value: "Remove the example again and describe the required format in a longer list of instructions", correct: false }
+          - { value: "Keep the one example and add a sentence that says the example must not be copied", correct: false }
+          - { value: "Replace the hiking boot with a kitchen product, because most failing cases are kitchen products", correct: false }
+          - { value: "Give three to five examples from different product categories, each in `<example>` tags", correct: true }
+        explanation: >-
+          With a single example the model picks up its content as a pattern; several relevant and diverse examples
+          show which parts are fixed (the format) and which vary (the content). Removing the example brings back
+          the format failures the stem names, a 'do not copy' sentence fights the strongest signal in the prompt,
+          and one different example only moves the bias to another category.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices"
+      - id: "D6O2-03"
+        type: "multiple"
+        question: "A ticket-classification prompt gets five few-shot examples for the first time. The regression run shows two new failures: the model sometimes classifies one of the example tickets and not the new ticket, and tickets that fit two queues get an arbitrary label. The examples are real tickets, pasted as plain lines between the instructions, and each of them fits one queue clearly. Which revisions follow the prompting guidance for examples? (choose 2)"
+        answers:
+          - { value: "Wrap each example in `<example>` tags and put the set in one `<examples>` block", correct: true }
+          - { value: "Add examples of tickets that fit two queues, each with the label that is wanted", correct: true }
+          - { value: "Move the examples into a prefilled assistant turn at the end of the messages", correct: false }
+          - { value: "Replace the real tickets with short placeholders such as 'ticket text A'", correct: false }
+          - { value: "Cut the set to one example so that the model has fewer tickets to mix up", correct: false }
+        explanation: >-
+          The guidance asks for examples that are structured (wrapped in `<example>` tags, several in
+          `<examples>`, so that Claude can tell them from instructions and input) and diverse (they cover edge
+          cases such as a ticket that fits two queues). A prefilled last assistant turn is a different technique
+          and returns a 400 error on current models, placeholders break the rule that examples mirror the real
+          use case, and a single example goes below the recommended three to five and makes the model copy
+          that one ticket's pattern.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices"
+      - id: "D6O2-04"
+        type: "single"
+        question: |
+          A support bot builds each request as below. The regression suite shows that the bot keeps its role in normal cases, but drops the tone rules in 9% of the cases where the customer text itself contains requests about style.
+          ```
+          messages=[{"role": "user", "content":
+            "You are the support assistant of a bank. Rules: formal tone, "
+            "no legal advice. " + customer_text}]
+          ```
+          Which revision is the most effective?
+        answers:
+          - { value: "Move the role and the rules to the `system` parameter and wrap the customer text in an XML tag", correct: true }
+          - { value: "Keep one user message, but place the role and the rules after the customer text and not before it", correct: false }
+          - { value: "Keep one user message and add a second copy of the rules below the customer text as a reminder", correct: false }
+          - { value: "Send the role and the rules as a first user message and the customer text as a second user message", correct: false }
+        explanation: >-
+          The system prompt is the place for the role and the standing rules, and a tag around the variable input
+          lets the model tell the customer's text from the instructions. In all three other versions the rules
+          and the customer text still share the user role with no delimiter, so the customer's style requests
+          compete with the rules on equal terms.
+        documentation: "https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/increase-consistency"
+      - id: "D6O2-05"
+        type: "single"
+        question: "An agent fetches inbound emails with a tool and writes a summary for the user. The harness inserts each email body into the `system` prompt under the heading 'Email to summarize'. A regression set with adversarial emails shows that the agent follows instructions hidden in the email body in 7% of the cases. Which revision of the request closes most of this gap?"
+        answers:
+          - { value: "Keep the body in the system prompt and add a line after it that says to ignore instructions in emails", correct: false }
+          - { value: "Return the body in a `tool_result` block as a JSON-encoded string and keep it out of the system prompt", correct: true }
+          - { value: "Keep the body in the system prompt and put it between two lines of dashes that mark where the email starts and ends", correct: false }
+          - { value: "Move the body into a plain `text` block of the user turn, in front of the request to summarize it", correct: false }
+        explanation: >-
+          Third-party content belongs in `tool_result` blocks, never in the system prompt or in plain user text:
+          Claude treats instructions inside tool results with skepticism, and JSON encoding gives the payload
+          delimiters it cannot break out of. A warning
+          line or dashes leave attacker text at the highest trust level, and a plain user text block presents it
+          as the user's own words.
+        documentation: "https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/mitigate-jailbreaks"
+      - id: "D6O2-06"
+        type: "single"
+        question: "A translation agent calls a `fetch_article` tool. To control the output, the harness appends the line 'Now answer in German and keep it under 100 words.' to the end of every tool result. The regression suite shows that 30% of the answers ignore this line, and some answers warn the user about a possible injection. Which revision fixes this?"
+        answers:
+          - { value: "Wrap the line in `<instruction>` tags inside the tool result so that it is set apart from the article", correct: false }
+          - { value: "Put the line at the start of the tool result so that the model reads it before the article", correct: false }
+          - { value: "Send the line in the user turn after the `tool_result` block, and leave only the article in the tool result", correct: true }
+          - { value: "Move the line into the `description` of the `fetch_article` tool as a note on how to use results", correct: false }
+        explanation: >-
+          Claude is trained to treat tool-result content as untrusted data, so the application's own instructions
+          placed there can be ignored or flagged as an injection; instructions go in a user turn that follows the
+          `tool_result` block. Tags or a new position inside the result keep the line in the untrusted
+          channel, and a tool description explains what the tool returns, not what the final answer must look
+          like.
+        documentation: "https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/mitigate-jailbreaks"
+      - id: "D6O2-07"
+        type: "single"
+        question: "A report service resumes an interrupted generation with a second request whose last message is an assistant message that holds the saved partial text, so that the model continues it. Since the move to a current model, every case of the regression suite for this resume path fails with a 400 error. The first part of the report is already on the user's screen, so the new output must continue from where the saved text ended. Which revision of the resume request follows the documented migration?"
+        answers:
+          - { value: "Keep the assistant message and strip the trailing whitespace from the saved text before the request", correct: false }
+          - { value: "Drop the saved text and send the original request again with a higher `max_tokens` value", correct: false }
+          - { value: "Quote the saved text in the user turn and ask the model to continue from where that text ended", correct: true }
+          - { value: "Move the saved text to the `system` prompt and end the messages with an empty assistant turn", correct: false }
+        explanation: >-
+          A prefilled last assistant turn is no longer supported on current models and returns a 400 error; the
+          documented migration for continuations moves the continuation to the user message, with the final
+          text of the interrupted response and the instruction to continue from where it left off. Trailing
+          whitespace is not the cause, so the request is still a prefill. A plain retry writes a new report
+          that does not match the part the user already sees. An empty assistant turn is still a last
+          assistant turn, and the system prompt is the place for the role and standing rules.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices#migrating-away-from-prefilled-responses"
+      - id: "D6O2-08"
+        type: "single"
+        question: "A pipeline stores Claude's summaries of incident reports in a database field. The regression suite shows that 15% of the outputs start with a sentence such as 'Here is the summary of the incident:', which ends up in the field. The summaries themselves pass the quality checks. Which revision is the most effective?"
+        answers:
+          - { value: "Ask for an answer without preamble inside `<summary>` tags, and store only the tag content", correct: true }
+          - { value: "Add a stop sequence with the word 'Here' so that generation ends when a preamble starts", correct: false }
+          - { value: "Halve `max_tokens` so that the model has no room for an introduction before the summary", correct: false }
+          - { value: "Delete the first sentence of every output in code before the summary is written to the field", correct: false }
+        explanation: >-
+          The documented replacement for a prefill that skipped the preamble is a direct instruction to respond
+          without one, together with output inside XML tags, so that code can extract exactly the wanted part and
+          strip anything that slips through. A stop sequence on 'Here' ends the response before the summary is
+          written, a smaller `max_tokens` cuts the end of the summary and not its start, and a blind cut of the
+          first sentence damages the 85% of the summaries that have no preamble.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices#migrating-away-from-prefilled-responses"
+      - id: "D6O2-09"
+        type: "single"
+        question: "A regression run of 400 cases exposes five failing invoice-extraction cases. A developer pastes these five inputs with the correct outputs into the prompt as examples, runs the same five cases again, sees five passes and wants to ship. What is the main flaw in this check?"
+        answers:
+          - { value: "Five examples are more than a prompt should hold, so the prompt must be cut back to one example", correct: false }
+          - { value: "The five cases should have been graded by a human and not by code before the prompt was changed", correct: false }
+          - { value: "The five cases that were tested are now inside the prompt, and the other 395 cases were not run again", correct: true }
+          - { value: "The examples should have been placed in the system prompt and not in the user turn of the request", correct: false }
+        explanation: >-
+          A case that is in the prompt as an example no longer measures generalization, and a prompt change can
+          break cases that passed before, so the full suite and a held-out set must run after every revision.
+          That is how the gap stays closed. Three to five examples is the recommended range, code-based grading
+          is the preferred method where it fits, and the placement of the examples does not make the five-case
+          check valid.
+        documentation: "https://platform.claude.com/docs/en/test-and-evaluate/develop-tests"
+      - id: "D6O2-10"
+        type: "single"
+        question: "A contract-review prompt starts with the question and four paragraphs of instructions, followed by three contracts of about 60,000 tokens in total, pasted one after another as plain text. The regression suite shows that answers often miss clauses from the second and third contract or name the wrong contract. Which revision is the most likely to close the gap?"
+        answers:
+          - { value: "Repeat the four paragraphs of instructions between the contracts so that they stay in view", correct: false }
+          - { value: "Shorten each contract to its first pages so that the prompt stays below 20,000 tokens", correct: false }
+          - { value: "Move the question to the `system` prompt and keep the contracts and the instructions as they are", correct: false }
+          - { value: "Put the contracts first, each in `<document>` tags with a `<source>` subtag, and the question last", correct: true }
+        explanation: >-
+          For long inputs the guidance is to place the documents near the top, with the query, instructions and
+          examples after them, and to wrap each document in `<document>` tags with source metadata so that the
+          model can tell the contracts apart. Repeated instructions add noise between unlabelled documents,
+          cutting the contracts removes the clauses that the answer needs, and a question in the system prompt
+          still sits in front of the documents.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices"
+  - name: "6.3 Structured output and defensive parsing"
+    questions:
+      - id: "D6O3-01"
+        type: "single"
+        question: "An invoice pipeline asks the model in the system prompt to \"reply with JSON only\" and passes the text to `json.loads()`. About 1 response in 150 starts with a sentence or sits inside a Markdown code fence, and the nightly import stops at that record. The team wants a response that always parses and always holds the five required fields. Which change gives this guarantee?"
+        answers:
+          - { value: "Send the JSON schema in `output_config.format`, so that constrained decoding limits the output to the schema", correct: true }
+          - { value: "Add three example invoices with their JSON to the prompt, so that the model copies the format each time", correct: false }
+          - { value: "Remove code fences and leading text with a regular expression before the text goes to `json.loads()`", correct: false }
+          - { value: "Catch the parse error and send the same request again, up to three times, before the record is skipped", correct: false }
+        explanation: >-
+          Structured outputs compile the schema into a grammar and constrain token sampling to it, so the text block is
+          valid JSON with the required fields and the correct types. Examples raise the rate of correct format but give
+          no guarantee. A regular expression repairs fences and preambles but not a missing field or a wrong type. A
+          retry loop costs extra requests and can still end with a skipped record.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/structured-outputs"
+
+      - id: "D6O3-02"
+        type: "single"
+        question: |
+          A feed exporter uses structured outputs with this schema. It writes `list(json.loads(text).values())` as one CSV row under the columns id, comment, status, score. In every row that has a comment, the comment sits in the last column and the other values are shifted.
+          ```
+          {"type": "object",
+           "properties": {"id": {"type": "string"},
+                          "comment": {"type": "string"},
+                          "status": {"type": "string"},
+                          "score": {"type": "integer"}},
+           "required": ["id", "status", "score"],
+           "additionalProperties": false}
+          ```
+          What explains the shifted columns?
+        answers:
+          - { value: "The model picks the key order freely in each response, because a schema fixes types and not order", correct: false }
+          - { value: "The grammar was compiled from an older version of the schema that is still in the grammar cache", correct: false }
+          - { value: "The output lists required properties first and optional properties after them, in schema order", correct: true }
+          - { value: "The output lists the properties in alphabetical order, whatever order the schema gives them", correct: false }
+        explanation: >-
+          With structured outputs, properties keep their schema order with one caveat: required properties come
+          first and optional ones follow, so the optional `comment` moves behind `score`. The defensive fix is to
+          read each value by its key, or to mark all properties as required. The order is not free: it is the same
+          in every response. A change to the structure of the schema invalidates the grammar cache, so no old
+          grammar is used. Alphabetical order would put `comment` in the first column, not the last.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/structured-outputs#property-ordering"
+
+      - id: "D6O3-03"
+        type: "single"
+        question: "A report generator uses structured outputs with a schema that holds an array of findings. For long source files, `json.loads()` fails with \"Unterminated string\", and the logged text ends in the middle of the twelfth finding. The same schema works for short files. In each failed call, `usage.output_tokens` is equal to the `max_tokens` value of the request. Which handling is correct?"
+        answers:
+          - { value: "Mark fewer properties as optional, because the compiled grammar is too large for long outputs", correct: false }
+          - { value: "Close the open strings and brackets in code and pass the repaired object to the next step", correct: false }
+          - { value: "Send the first request again unchanged, because the compiled grammar was not in the cache yet", correct: false }
+          - { value: "Check `stop_reason` before the parse and repeat the request with a higher `max_tokens` value", correct: true }
+        explanation: >-
+          The output reached the `max_tokens` limit, so the response was cut off and has `stop_reason: "max_tokens"`.
+          Such a response can be incomplete and then does not match the schema, so the code must test `stop_reason`
+          before it parses and retry with a higher limit. A schema that is too complex
+          fails with a 400 error at request time, not in the middle of an output. A repaired object silently loses the
+          findings that were never generated. A grammar cache miss only adds latency to the first request and never
+          cuts the output.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/structured-outputs#invalid-outputs"
+
+      - id: "D6O3-04"
+        type: "single"
+        question: "A moderation service sends user posts with a JSON schema in `output_config.format` and reads `label` from the parsed text. For a few posts the HTTP status is 200, but the text block holds a short sentence in place of JSON and the service raises a `KeyError`. What explains these responses?"
+        answers:
+          - { value: "The schema uses a keyword that the API does not support, so the constraint is skipped for some requests", correct: false }
+          - { value: "The response has `stop_reason: \"refusal\"`, and a refusal message takes precedence over the schema", correct: true }
+          - { value: "The response has `stop_reason: \"end_turn\"`, and the JSON object is delivered in a second content block", correct: false }
+          - { value: "The compiled grammar left the cache after 24 hours, so these requests ran without a constraint", correct: false }
+        explanation: >-
+          When the model refuses for safety reasons, the API returns status 200 with `stop_reason: "refusal"`, and the
+          output might not match the schema because the refusal message wins over the constraint; the code must branch on
+          `stop_reason` before it reads fields. An unsupported schema keyword gives a 400 error for every request. A
+          normal `end_turn` response holds the JSON in its text block. An expired grammar is compiled again, which adds
+          latency but keeps the constraint.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/structured-outputs#invalid-outputs"
+
+      - id: "D6O3-05"
+        type: "single"
+        question: |
+          A scoring service sends this schema as a raw JSON schema in `output_config.format`, and the API answers with a 400 error that names the numeric constraints. Downstream code must never store a score outside 0-100.
+          ```
+          {"type": "object",
+           "properties": {"score": {"type": "integer",
+                                    "minimum": 0, "maximum": 100}},
+           "required": ["score"], "additionalProperties": false}
+          ```
+          Which approach keeps the request valid and still protects the downstream code?
+        answers:
+          - { value: "Replace `minimum` and `maximum` with a `not` clause that excludes every integer outside the range", correct: false }
+          - { value: "Change the type of `score` to `number`, because range keywords are accepted only for float values", correct: false }
+          - { value: "Remove the two keywords, state the range in the field description and check the range in code", correct: true }
+          - { value: "Remove the two keywords and state the range in the description, which the grammar then enforces", correct: false }
+        explanation: >-
+          Numerical constraints such as `minimum` and `maximum` are not supported in the schema that the API compiles,
+          so they must leave the sent schema; the SDK helpers do the same, move the constraint into the description and
+          validate the response against the original schema in code. `not` is also unsupported. The limitation holds for
+          every numeric type. A description informs the model but is not part of the grammar, so only the check in code
+          gives the guarantee.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/structured-outputs#how-sdk-transformation-works"
+
+      - id: "D6O3-06"
+        type: "single"
+        question: "A ticket router uses structured outputs with `\"enum\": [\"Billing issue\", \"Account access\", \"Order status\"]` and looks up the queue with `QUEUES[label]`. In production the lookup sometimes fails with `KeyError: 'Billing Issue'`. The response has `stop_reason: \"end_turn\"` and is valid JSON. Which change protects the router?"
+        answers:
+          - { value: "Compare the label with the enum values without regard to case before the queue lookup", correct: true }
+          - { value: "Add `strict: true` to the format object, so that the enum values are matched exactly", correct: false }
+          - { value: "Raise `max_tokens`, because the label was cut off and then completed by the grammar", correct: false }
+          - { value: "Add the system prompt line \"use the exact capitalization of the enum values\" to the request", correct: false }
+        explanation: >-
+          Structured outputs do not guarantee the capitalization of string `enum` and `const` values: the response
+          completes normally, but a value can differ in the first letter of a word after a space, so the documented
+          defence is a case-insensitive comparison and enum values that do not differ only in case. `strict` belongs to
+          tool definitions and has the same caveat. Nothing was cut off, as `end_turn` shows. A prompt line lowers the
+          rate of the mismatch but leaves the lookup unprotected.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/structured-outputs#invalid-outputs"
+
+      - id: "D6O3-07"
+        type: "single"
+        question: |
+          A product importer uses the Python SDK helper `client.messages.parse()` with this model. `name` is always filled, but `attributes` is an empty object in every response, also for products with ten listed attributes. The attribute names differ per product.
+          ```
+          class Product(BaseModel):
+              name: str
+              attributes: dict[str, str]
+          ```
+          Which change returns the attributes?
+        answers:
+          - { value: "Set `additionalProperties` to `true` for `attributes` in a raw schema, so that any key is accepted", correct: false }
+          - { value: "Declare `attributes` as a list of items that each have a `key` field and a `value` field", correct: true }
+          - { value: "Tell the model in the prompt to fill `attributes` with every attribute that the text names", correct: false }
+          - { value: "Declare `attributes` as `dict[str, str] | None`, so that the field becomes optional", correct: false }
+        explanation: >-
+          Objects must have `additionalProperties: false`, so the model can return only listed keys; the SDK sends a
+          `dict` field as an object with empty `properties`, for which `{}` is the only valid value. The documented
+          answer for unknown keys is an array of key and value items. `additionalProperties: true` is rejected with a
+          400 error. A prompt instruction cannot override the grammar. An optional field still has no listed keys.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/structured-outputs#objects-with-arbitrary-keys"
+
+      - id: "D6O3-08"
+        type: "single"
+        question: "A booking agent defines a `book_seats` tool with `passengers` of type `integer`. In about 1 call in 300 the `tool_use` block holds `\"passengers\": \"2\"` or lacks the required `flight_id`, and the booking function raises a `TypeError`. The team wants to remove these invalid calls, not only make them less frequent. Which change does that?"
+        answers:
+          - { value: "Add a JSON schema for the booking in `output_config.format` of the same request", correct: false }
+          - { value: "Return a `tool_result` with `is_error: true` that names the wrong field, so that the model calls again", correct: false }
+          - { value: "Set `strict: true` on the tool definition and `additionalProperties: false` in its `input_schema`", correct: true }
+          - { value: "Extend the parameter descriptions with the expected type and add `input_examples` to the tool", correct: false }
+        explanation: >-
+          `strict: true` on a tool definition applies grammar-constrained sampling to the tool input, so the `input` of
+          every `tool_use` block follows the `input_schema`, with the correct types and all required fields.
+          `output_config.format` constrains the final text of the response, not tool inputs. An `is_error` result
+          repairs a bad call after the fact, at the cost of a turn, and can fail again. Better descriptions and examples
+          lower the error rate without a guarantee.
+        documentation: "https://platform.claude.com/docs/en/agents-and-tools/tool-use/strict-tool-use"
+
+      - id: "D6O3-09"
+        type: "single"
+        question: "A code agent has a `write_file` tool with `eager_input_streaming: true`, so that large file contents reach the client early. The client joins the `partial_json` fragments and calls `json.loads()` on `content_block_stop`. Once a day the parse fails on an unescaped character, and the agent process stops. Which handling fits the documented contract?"
+        answers:
+          - { value: "Parse each `partial_json` fragment on arrival and keep the last fragment that parsed without an error", correct: false }
+          - { value: "Guard the parse and, on failure, return a `tool_result` with `is_error: true` that wraps the raw input", correct: true }
+          - { value: "Read the tool input from the `content_block_start` event, which holds the validated `input` object", correct: false }
+          - { value: "Catch the error and send the same request again until the joined string parses without an error", correct: false }
+        explanation: >-
+          With fine-grained tool streaming the API does not buffer or validate the tool input, so the joined string can
+          be invalid JSON; the client must guard the parse and report the failure to the model in an `is_error` tool
+          result, for example with the raw string under one key such as `INVALID_JSON`. A single fragment is not a JSON
+          document. The `content_block_start` event holds only the placeholder `input: {}`. A blind repeat of the request
+          pays for the large input again and gives the model no information about what was wrong.
+        documentation: "https://platform.claude.com/docs/en/agents-and-tools/tool-use/fine-grained-tool-streaming#handling-invalid-json-in-tool-responses"
+
+      - id: "D6O3-10"
+        type: "multiple"
+        question: "A contract tool needs six fields, each with a citation, so its `document` blocks have citations enabled. A request that also holds `output_config.format` is rejected with a 400 error, so the team prompts for one line per field in the form `field: value` and parses the text blocks in code. The model sometimes adds a closing note, and some values hold a colon, such as \"Term: 12 months\". Which rules belong in the parser? (choose 3)"
+        answers:
+          - { value: "Split each line at its first colon into a field name and a value, and trim spaces from both", correct: true }
+          - { value: "Skip lines that have no colon and lines whose name is not one of the six expected fields", correct: true }
+          - { value: "Check after the parse that every field has a value and at least one citation", correct: true }
+          - { value: "Read the six fields by line position, because the model returns them in the order of the prompt", correct: false }
+          - { value: "Split each line at its last colon, so that a colon inside a field name stays in the name", correct: false }
+        explanation: >-
+          Citations and structured outputs cannot be combined, so the line format is free text and the parser must be
+          defensive: split at the first colon so that a colon in the value survives, skip lines without a colon or with
+          an unknown name such as a closing note, and verify that each field has a value and a citation, because the API
+          guarantees neither. Line position breaks as soon as the model adds, omits or reorders a line. A split at the
+          last colon cuts values such as "Term: 12 months" in the wrong place.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/citations#get-structured-data-with-citations"
+  - name: "6.4 Grounding and source citation"
+    questions:
+      - id: "D6O4-01"
+        type: "single"
+        question: "A legal research tool puts a contract in the prompt and asks the model to \"quote the clause that supports each statement\". Reviewers find that about 1 quote in 40 differs from the contract text by a few words, so the quote cannot be found with a text search. The team needs quotes that are always exact passages of the supplied contract. Which change gives this?"
+        answers:
+          - { value: "Add a second request in which the model compares each quote with the contract and corrects it", correct: false }
+          - { value: "Send the contract as a `document` block with `citations: {\"enabled\": true}` and read `cited_text`", correct: true }
+          - { value: "Add the system prompt rule \"copy each quote word for word from the contract, never rephrase it\"", correct: false }
+          - { value: "Ask for the quotes in a JSON array through `output_config.format`, so that each quote is a string", correct: false }
+        explanation: >-
+          With citations enabled, the API parses the citations and extracts `cited_text` directly from the supplied
+          document, so each citation is a valid pointer to real document text. A second model pass can make the same
+          copy error and doubles the cost. A stronger instruction lowers the error rate without a guarantee. A JSON
+          schema fixes the shape of the answer, not the truth of a quoted string.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/citations"
+
+      - id: "D6O4-02"
+        type: "single"
+        question: |
+          A viewer highlights the cited pages of a PDF that was sent as a `document` block with citations enabled. One citation in the response looks like this.
+          ```
+          {"type": "page_location", "document_index": 0,
+           "cited_text": "Water is essential for life.",
+           "start_page_number": 5, "end_page_number": 6}
+          ```
+          Which pages must the viewer highlight?
+        answers:
+          - { value: "Pages 5 and 6, because page numbers start at 1 and both ends of the range are inclusive", correct: false }
+          - { value: "Pages 6 and 7, because page numbers start at 0 and both ends of the range are inclusive", correct: false }
+          - { value: "Page 6 only, because page numbers start at 0 and the end of the range is exclusive", correct: false }
+          - { value: "Page 5 only, because page numbers start at 1 and the end of the range is exclusive", correct: true }
+        explanation: >-
+          A `page_location` citation uses 1-indexed page numbers with an exclusive end page, so the range 5 to 6 covers
+          page 5 only. An inclusive end would add a page that holds none of the cited text. Zero-based counting applies
+          to document indices, character indices and content block indices, not to PDF pages.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/citations"
+
+      - id: "D6O4-03"
+        type: "single"
+        question: "A meeting assistant sends a transcript as a plain text `document` block with citations enabled. The response cites single sentences, but the product must show the whole speaker turn as the source, and a turn often holds five or six sentences. Which change to the request makes a speaker turn the smallest unit that can be cited?"
+        answers:
+          - { value: "Send a document whose `source` has type `content`, with one text block for each speaker turn", correct: true }
+          - { value: "Keep the plain text source and put an empty line between the turns, so that chunks follow the turns", correct: false }
+          - { value: "Put the list of turn numbers and speakers in the `context` field of the plain text document", correct: false }
+          - { value: "Tell the model in the question to cite the complete turn and never a single sentence of it", correct: false }
+        explanation: >-
+          A custom content document is not chunked further by the API: each text block in `source.content` is one
+          chunk, so a citation of type `content_block_location` covers whole turns. Plain text is always chunked into
+          sentences, whatever the line breaks are. The `context` field goes to the model but is not citable content. A
+          prompt instruction cannot change the chunking that defines the citation units.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/citations#custom-content-documents"
+
+      - id: "D6O4-04"
+        type: "single"
+        question: "A policy assistant sends each policy as a `document` block with citations enabled. The text of the policy is in `source`, and the string \"Revision 7, valid from 1 March\" is in the `context` field. Users ask \"From which date is this policy valid?\". The model answers with the correct date, but the text block has no citation for it. What is the cause?"
+        answers:
+          - { value: "Citations for dates need a custom content document, because sentence chunks cannot hold numbers", correct: false }
+          - { value: "The `context` field goes to the model, but only the text in `source` can be cited", correct: true }
+          - { value: "The `context` field is cited only when the `title` field of the same document is empty", correct: false }
+          - { value: "The model did not cite the date, because a prompt must ask for a citation of each fact", correct: false }
+        explanation: >-
+          `title` and `context` are optional fields that are passed to the model but are not used as cited content;
+          only text inside the document's `source` can be cited, so the revision line must be part of the source text.
+          Sentence chunks of plain text can hold any characters. No rule links `context` to an empty `title`. With
+          citations enabled the model cites the documents without a special instruction.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/citations"
+
+      - id: "D6O4-05"
+        type: "multiple"
+        question: "A warranty assistant gets three product manuals in the prompt. For a question about a product that no manual covers, it answers with a confident but invented warranty period. The product owner wants the reply \"Not found in the manuals\" in such cases. Which changes to the prompt support this behaviour? (choose 3)"
+        answers:
+          - { value: "Tell the model to use only the supplied manuals and not its general knowledge", correct: true }
+          - { value: "Give the model explicit permission to reply \"Not found in the manuals\" when the manuals lack the answer", correct: true }
+          - { value: "Ask the model to extract the relevant word-for-word quotes first and to answer only from these quotes", correct: true }
+          - { value: "Tell the model that it is a senior warranty expert who knows every product of the company by heart", correct: false }
+          - { value: "Add three example replies that each state a warranty period, so that the model learns the reply format", correct: false }
+        explanation: >-
+          The documented techniques against invented answers are a restriction to the supplied documents, explicit
+          permission to say that the information is missing, and a quote-first step in which the model extracts exact
+          quotes, or states that none exist, before it answers. A role that claims complete knowledge invites answers
+          from outside the manuals. Examples that all state a period teach the format, but they push the model to
+          state a period in every reply.
+        documentation: "https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/reduce-hallucinations"
+
+      - id: "D6O4-06"
+        type: "single"
+        question: "A support bot has a `search_kb` tool that returns the top five articles as one JSON string with `url` and `body` keys. The answers are correct, but the links that the model writes below them sometimes mix up articles, and one link pointed to a page that does not exist. The UI must show the real source link for each statement. Which change provides that?"
+        answers:
+          - { value: "Tell the model in the tool description to copy each `url` value exactly and to list it after the answer", correct: false }
+          - { value: "Return each article as its own text block that starts with its link, so that the articles stay apart", correct: false }
+          - { value: "Return each article as a citable `search_result` block and read `source` from each citation", correct: true }
+          - { value: "Check each link in the answer with an HTTP request and remove the links that return a 404 status", correct: false }
+        explanation: >-
+          A `search_result` block carries `source` and `title`, and with citations enabled each citation of type
+          `search_result_location` returns the same `source` and `title` from the request, so the UI reads the link from
+          the citation and not from generated text. A copy instruction still lets the model write links. Separate text
+          blocks make the borders clearer, but the model still writes each link itself. A 404 check removes dead links but cannot detect a link to
+          the wrong existing article.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/search-results"
+
+      - id: "D6O4-07"
+        type: "single"
+        question: |
+          A retrieval tool returns its hits in this form inside the `tool_result`. The model answers from the hits, but no text block of the response has a `citations` list.
+          ```
+          {"type": "search_result",
+           "source": "kb://article-1234",
+           "title": "Timeout settings",
+           "content": [{"type": "text", "text": "The default timeout is 30 seconds."}]}
+          ```
+          What is the most likely cause?
+        answers:
+          - { value: "`source` must be an https URL; an internal identifier such as `kb://article-1234` cannot be cited", correct: false }
+          - { value: "Search results can be cited only as top-level content of a user message, not inside a tool result", correct: false }
+          - { value: "Each `content` item must be a `document` block, because plain text blocks cannot be cited", correct: false }
+          - { value: "Citations are disabled by default for search results; each block needs `citations: {\"enabled\": true}`", correct: true }
+        explanation: >-
+          The `citations` field of a `search_result` block is optional and citations are disabled by default, so every
+          block must set `enabled` to `true`, with the same setting for all search results in the request. `source`
+          accepts any stable string, also an internal identifier. Search results can be cited both in tool results and
+          as top-level user content. The `content` array must hold text blocks, and each text block is one citable
+          unit.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/search-results#citation-control"
+
+      - id: "D6O4-08"
+        type: "single"
+        question: "A retrieval tool for a product knowledge base raises an exception when the search returns zero hits, and the agent loop then ends the conversation with a generic error page. In an earlier version the tool returned the five nearest articles regardless of their score, and the model answered from unrelated articles. The product must tell the user that the knowledge base has no answer. Which tool behaviour fits?"
+        answers:
+          - { value: "Return a `search_result` block whose text block is an empty string, so that the model sees no source", correct: false }
+          - { value: "Return the nearest articles with a low score in the title, so that the model weighs them less", correct: false }
+          - { value: "Return a plain text block such as \"No results found.\" as the content of the tool result", correct: true }
+          - { value: "Retry the search with a shorter query until at least one article comes back for the model", correct: false }
+        explanation: >-
+          The documented handling of a failed or empty search is a plain text block that describes the outcome instead
+          of an error: the model then explains the empty result to the user and the conversation continues. The
+          text of a block inside a search result must be a non-empty string, so an empty one is not a valid block. Unrelated articles in the context
+          invite an answer that the sources do not support. A retry with ever shorter queries ends with the same
+          unrelated articles.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/search-results"
+
+      - id: "D6O4-09"
+        type: "single"
+        question: "An HR assistant answers questions about one employee handbook of about 80 pages, which fits several times in the model's context window. The handbook changes once per quarter, and during office hours a question arrives every few seconds. Answers must cover rules that are spread over several chapters. Which design fits these facts with the least engineering?"
+        answers:
+          - { value: "Split the handbook into chunks, embed them in a vector store and send the top three chunks per question", correct: false }
+          - { value: "Send the full handbook as a cached prefix of each request and put the user's question after it", correct: true }
+          - { value: "Send a model-written summary of each chapter in the prompt and keep the full text out of the context", correct: false }
+          - { value: "Give the model a search tool over the chapters and let it issue queries until it has enough text", correct: false }
+        explanation: >-
+          A knowledge base that fits in the context window can go into the prompt whole, with no retrieval step; prompt
+          caching makes the repeated prefix cheaper and faster, and a quarterly change means that the cache is rarely
+          invalidated. A top-three retrieval can miss one of the chapters that a cross-chapter answer needs and adds an
+          index to maintain. Summaries drop the exact rules. A search tool adds turns and latency for a corpus that
+          already fits.
+        documentation: "https://www.anthropic.com/engineering/contextual-retrieval"
+
+      - id: "D6O4-10"
+        type: "single"
+        question: "A parts catalogue assistant must answer from 900,000 product sheets, far more text than one context window holds. Prices and stock values in the sheets change every few minutes, and an answer with an old price counts as an incident. A typical question concerns two or three sheets. Which design fits these facts?"
+        answers:
+          - { value: "Give the model a search tool that reads the live store and returns the few matching sheets as search results", correct: true }
+          - { value: "Split the catalogue over parallel requests that each hold one part in full, and merge the partial answers", correct: false }
+          - { value: "Cache the most requested sheets in the system prompt with a one-hour cache lifetime and refresh it hourly", correct: false }
+          - { value: "Build a nightly index of sheet summaries and place the complete index at the top of every prompt", correct: false }
+        explanation: >-
+          The corpus does not fit in context and changes within minutes, so the passages must be retrieved at request
+          time: a tool that fetches content at run time is the documented pattern for dynamic retrieval, and it returns
+          only the most relevant results. Parallel requests over the whole catalogue pay for every sheet on every
+          question. A one-hour cached prefix serves old prices, and every change would invalidate it. A nightly summary
+          index is stale by design and still too large.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/search-results"

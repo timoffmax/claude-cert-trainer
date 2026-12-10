@@ -8,6 +8,7 @@ use App\Entity\Attempt;
 use App\Entity\User;
 use App\Enum\AttemptMode;
 use App\Enum\AttemptStatus;
+use App\Enum\Certification;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
 use SortDirection;
@@ -69,29 +70,35 @@ final class AttemptRepository extends ServiceEntityRepository
     }
 
     /**
-     * Returns the user's newest attempt of one of the given modes, or null when there is none.
+     * Returns the user's newest attempt of the certification in one of the given modes, or null when there is none.
      *
      * @param User $user
+     * @param Certification $certification
      * @param list<AttemptMode> $modes
      *
      * @return Attempt|null
      */
-    public function findNewestOfModes(User $user, array $modes): ?Attempt
+    public function findNewestOfModes(User $user, Certification $certification, array $modes): ?Attempt
     {
+        $criteria = ['user' => $user, 'certification' => $certification, 'mode' => $modes];
+
         // @phpstan-ignore argument.type (phpstan-doctrine's repository stub predates SortDirection, which the ORM's findBy/findOneBy accept)
-        return $this->findOneBy(['user' => $user, 'mode' => $modes], ['id' => SortDirection::Descending]);
+        return $this->findOneBy($criteria, ['id' => SortDirection::Descending]);
     }
 
     /**
-     * Returns every attempt of the user, newest first.
+     * Returns every attempt of the user for the certification, newest first.
      *
      * @param User $user
+     * @param Certification $certification
      *
      * @return list<Attempt>
      */
-    public function findNewestFirst(User $user): array
+    public function findNewestFirst(User $user, Certification $certification): array
     {
+        $criteria = ['user' => $user, 'certification' => $certification];
+
         // @phpstan-ignore argument.type (phpstan-doctrine's repository stub predates SortDirection, which the ORM's findBy/findOneBy accept)
-        return $this->findBy(['user' => $user], ['id' => SortDirection::Descending]);
+        return $this->findBy($criteria, ['id' => SortDirection::Descending]);
     }
 }

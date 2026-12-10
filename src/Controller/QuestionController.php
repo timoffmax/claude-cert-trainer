@@ -9,7 +9,7 @@ use App\Entity\Question;
 use App\Entity\QuestionCheck;
 use App\Entity\QuestionFix;
 use App\Entity\User;
-use App\Enum\Bank;
+use App\Enum\Certification;
 use App\Enum\CheckFilter;
 use App\Enum\ExamTopic;
 use App\Enum\FixFilter;
@@ -103,17 +103,19 @@ final class QuestionController extends AbstractController
     }
 
     /**
-     * Lists the questions the filters match with their fix and answer check, a page at a time, under the fixes that
-     * need the owner's review (stale, or of a retired question).
+     * Lists the questions of the user's certification that the filters match with their fix and answer check, a page
+     * at a time, under the fixes that need the owner's review (stale, or of a retired question).
      *
      * @param Request $request
+     * @param User $user
      *
      * @return Response
      */
     #[Route('/questions', name: self::ROUTE_LIST, methods: [Request::METHOD_GET])]
-    public function list(Request $request): Response
+    public function list(Request $request, #[CurrentUser] User $user): Response
     {
-        $requested = QuestionFilter::fromQuery($request->query);
+        $certification = $user->getCertification();
+        $requested = QuestionFilter::fromQuery($request->query, $certification);
         $total = $this->questionRepository->countBrowser($requested);
         $fullPages = (int)ceil($total / self::PAGE_SIZE);
         $pageCount = max(QuestionFilter::FIRST_PAGE, $fullPages);
@@ -123,9 +125,10 @@ final class QuestionController extends AbstractController
         $questionIds = $this->idsOf($questions);
         $fixes = $this->questionFixRepository->findByQuestionIds($questionIds);
         $checks = $this->questionCheckRepository->findByQuestionIds($questionIds);
-        $reviewFixes = $this->questionFixRepository->findNeedsReview();
-        $banks = Bank::cases();
-        $topics = ExamTopic::cases();
+        $allReviewFixes = $this->questionFixRepository->findNeedsReview();
+        $reviewFixes = $this->fixesOf($allReviewFixes, $certification);
+        $banks = $certification->banks();
+        $topics = ExamTopic::of($certification);
         $relevances = Relevance::cases();
         $fixFilters = FixFilter::cases();
         $checkFilters = CheckFilter::cases();
@@ -247,6 +250,29 @@ final class QuestionController extends AbstractController
 
         foreach ($questions as $question) {
             $result[] = (int)$question->getId();
+        }
+
+        return $result;
+    }
+
+    /**
+     * Returns the fixes whose question belongs to the certification, in the same order.
+     *
+     * @param list<QuestionFix> $fixes
+     * @param Certification $certification
+     *
+     * @return list<QuestionFix>
+     */
+    private function fixesOf(array $fixes, Certification $certification): array
+    {
+        $result = [];
+
+        foreach ($fixes as $fix) {
+            $question = $fix->getQuestion();
+
+            if ($certification === $question->getCertification()) {
+                $result[] = $fix;
+            }
         }
 
         return $result;

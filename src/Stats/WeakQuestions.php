@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Stats;
 
 use App\Entity\User;
+use App\Enum\Certification;
 use App\Enum\ExamTopic;
 use App\Kernel;
 use App\Repository\QuestionRepository;
@@ -13,8 +14,8 @@ use DateTimeImmutable;
 use DateTimeZone;
 
 /**
- * Lists the weak questions of one user that a drill can still ask: live, not excluded, and optionally of one exam
- * topic.
+ * Lists the weak questions of one user and one certification that a drill can still ask: live, not excluded, and
+ * optionally of one exam topic.
  */
 final readonly class WeakQuestions
 {
@@ -33,17 +34,19 @@ final readonly class WeakQuestions
     }
 
     /**
-     * Returns the user's weak questions, the most recent last wrong answer first; a null topic means every topic.
+     * Returns the user's weak questions of the certification, the most recent last wrong answer first; a null topic
+     * means every topic.
      *
      * @param User $user
+     * @param Certification $certification
      * @param ExamTopic|null $topic
      *
      * @return list<WeakQuestion>
      */
-    public function find(User $user, ?ExamTopic $topic): array
+    public function find(User $user, Certification $certification, ?ExamTopic $topic): array
     {
         $result = [];
-        $events = $this->statsRepository->answerEvents($user);
+        $events = $this->statsRepository->answerEvents($user, $certification);
         $spots = $this->weakSpotFinder->find($events, DrillRules::DRILL_EXIT_STREAK);
         $questionIds = array_map(static fn (WeakSpot $spot): int => $spot->questionId, $spots);
         $questions = $this->questionRepository->findAskableByIds($questionIds);

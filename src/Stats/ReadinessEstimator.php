@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Stats;
 
+use App\Enum\Certification;
 use App\Enum\ExamTopic;
 use App\Enum\ReadinessState;
 
@@ -16,15 +17,16 @@ final readonly class ReadinessEstimator
     private const int ONE_QUESTION = 1;
 
     /**
-     * Returns the estimate of every exam topic, keyed by topic value in exam order; an event without a topic or of a
-     * retired question counts nowhere.
+     * Returns the estimate of every exam topic of the certification, keyed by topic value in exam order; an event
+     * without a topic or of a retired question counts nowhere.
      *
      * @param list<AnswerEvent> $events
      * @param array<string, array{pool: int, seen: int}> $coverage the pool and the seen questions, keyed by topic value
+     * @param Certification $certification
      *
      * @return array<string, TopicReadiness>
      */
-    public function estimate(array $events, array $coverage): array
+    public function estimate(array $events, array $coverage, Certification $certification): array
     {
         $result = [];
         $latestAnswers = $this->latestByQuestion($events);
@@ -38,12 +40,12 @@ final readonly class ReadinessEstimator
             $accuracies[$topicValue] = $accuracy->add($answer);
         }
 
-        $examTopics = ExamTopic::cases();
+        $examTopics = ExamTopic::of($certification);
 
         foreach ($examTopics as $examTopic) {
             $topicValue = $examTopic->value;
             $latest = $accuracies[$topicValue] ?? new Accuracy();
-            $state = $this->stateOf($latest);
+            $state = $this->stateOf($latest, $certification);
             $result[$topicValue] = new TopicReadiness(
                 $examTopic,
                 $latest,
@@ -57,20 +59,23 @@ final readonly class ReadinessEstimator
     }
 
     /**
-     * Returns the state of a latest-answer accuracy against the bands around the unofficial pass line.
+     * Returns the state of a latest-answer accuracy against the bands around the certification's unofficial pass line.
      *
      * @param Accuracy $latest
+     * @param Certification $certification
      *
      * @return ReadinessState
      */
-    public function stateOf(Accuracy $latest): ReadinessState
+    public function stateOf(Accuracy $latest, Certification $certification): ReadinessState
     {
         $percent = (int)$latest->percent();
+        $atRiskBelow = ReadinessRules::atRiskBelow($certification);
+        $readyFrom = ReadinessRules::readyFrom($certification);
 
         return match (true) {
             ($latest->total < ReadinessRules::MIN_QUESTIONS) => ReadinessState::NotEnoughData,
-            ($percent < ReadinessRules::AT_RISK_BELOW_PERCENT) => ReadinessState::AtRisk,
-            ($percent < ReadinessRules::READY_FROM_PERCENT) => ReadinessState::Borderline,
+            ($percent < $atRiskBelow) => ReadinessState::AtRisk,
+            ($percent < $readyFrom) => ReadinessState::Borderline,
             default => ReadinessState::Ready,
         };
     }

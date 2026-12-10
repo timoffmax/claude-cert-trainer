@@ -6,6 +6,7 @@ namespace App\Quiz;
 
 use App\Bank\PackReader;
 use App\Enum\Bank;
+use App\Enum\Certification;
 use App\Enum\ExamTopic;
 use App\Enum\Pack;
 use Random\Engine\Xoshiro256StarStar;
@@ -59,18 +60,19 @@ final readonly class QuestionPicker
     }
 
     /**
-     * Returns how many places each exam domain gets in a weighted pick of that length, by domain value: the length
-     * times the weight, rounded by largest remainder (60 gives 16, 11, 12, 12 and 9).
+     * Returns how many places each domain of the certification gets in a weighted pick of that length, by domain
+     * value: the length times the weight, rounded by largest remainder.
      *
      * @param int $length
+     * @param Certification $certification
      *
      * @return array<string, int>
      */
-    public function domainQuotas(int $length): array
+    public function domainQuotas(int $length, Certification $certification): array
     {
         $result = [];
         $remainders = [];
-        $topics = ExamTopic::cases();
+        $topics = ExamTopic::of($certification);
 
         foreach ($topics as $topic) {
             $weighted = $length * $topic->weight();
@@ -83,7 +85,7 @@ final readonly class QuestionPicker
         $extraTopics = array_slice(array_keys($remainders), 0, $openPlaces);
 
         foreach ($extraTopics as $topicValue) {
-            ++$result[$topicValue];
+            $result[$topicValue] = ($result[$topicValue] ?? 0) + 1;
         }
 
         return $result;
@@ -276,8 +278,8 @@ final readonly class QuestionPicker
     {
         $result = [];
         $leftover = [];
-        $quotas = $this->domainQuotas($request->length);
-        $byTopic = $this->byTopic($candidates);
+        $quotas = $this->domainQuotas($request->length, $request->certification);
+        $byTopic = $this->byTopic($candidates, $request->certification);
 
         foreach ($quotas as $topicValue => $quota) {
             $ordered = $this->ordered($byTopic[$topicValue], $request->prefersUnseen, $seen, $randomizer);
@@ -294,16 +296,18 @@ final readonly class QuestionPicker
     }
 
     /**
-     * Returns the candidates of each exam domain, by domain value; a domain without candidates has an empty list.
+     * Returns the candidates of each domain of the certification, by domain value; a domain without candidates has an
+     * empty list.
      *
      * @param list<PickCandidate> $candidates
+     * @param Certification $certification
      *
      * @return array<string, list<PickCandidate>>
      */
-    private function byTopic(array $candidates): array
+    private function byTopic(array $candidates, Certification $certification): array
     {
         $result = [];
-        $topics = ExamTopic::cases();
+        $topics = ExamTopic::of($certification);
 
         foreach ($topics as $topic) {
             $result[$topic->value] = [];

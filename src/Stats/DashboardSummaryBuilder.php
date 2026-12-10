@@ -5,11 +5,12 @@ declare(strict_types=1);
 namespace App\Stats;
 
 use App\Entity\User;
+use App\Enum\Certification;
 use App\Repository\StatsRepository;
 
 /**
- * Builds the dashboard's progress numbers of one user: it reads the answer history once and shares it between the topic
- * stats, the weak-spot rule and the review schedule.
+ * Builds the dashboard's progress numbers of one user and one certification: it reads the answer history once and
+ * shares it between the topic stats, the weak-spot rule and the review schedule.
  */
 final readonly class DashboardSummaryBuilder
 {
@@ -30,17 +31,18 @@ final readonly class DashboardSummaryBuilder
     }
 
     /**
-     * Returns the user's summary as of now; it writes nothing.
+     * Returns the user's summary of one certification as of now; it writes nothing.
      *
      * @param User $user
+     * @param Certification $certification
      *
      * @return DashboardSummary
      */
-    public function build(User $user): DashboardSummary
+    public function build(User $user, Certification $certification): DashboardSummary
     {
-        $events = $this->statsRepository->answerEvents($user);
-        $topics = $this->statsBuilder->topics($user, $events);
-        $examScores = $this->statsBuilder->examScores($user);
+        $events = $this->statsRepository->answerEvents($user, $certification);
+        $topics = $this->statsBuilder->topics($user, $certification, $events);
+        $examScores = $this->statsBuilder->examScores($user, $certification);
         $lastIndex = count($examScores) - 1;
         $lastExam = $examScores[$lastIndex] ?? null;
         $schedule = $this->reviewQueue->scheduleFrom($events);
@@ -62,6 +64,7 @@ final readonly class DashboardSummaryBuilder
         }
 
         return new DashboardSummary(
+            $certification,
             $overall,
             $recent,
             $lastExam,

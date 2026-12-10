@@ -14,7 +14,7 @@ final readonly class ReaderResult
      *
      * @param list<SourceQuestion> $questions
      * @param int $outOfScopeCount entries the bank itself marks out of scope
-     * @param int $invalidCount entries with no answer or no correct answer
+     * @param int $invalidCount entries with no answer or no correct answer, or of a domain the pack may not hold
      */
     public function __construct(
         public array $questions,

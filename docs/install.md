@@ -51,7 +51,10 @@ What each step does:
 - The migrations create the dev database (`var/data_dev.sqlite`) and the `admin` account.
   On a database of the Symfony exam trainer, they delete the questions of its banks with their attempts, fixes and
   answer checks: this app cannot read them.
-- `app:bank:import` reads the question banks into the database. Run it again after a bank changes.
+  A database from before the second certification keeps its data: the migrations mark every stored attempt and
+  every account as CCAR-F.
+- `app:bank:import` reads the question banks into the database, one line per pack (`claude-architect`,
+  `claude-developer`, then the private packs). Run it again after a bank changes.
 - `tools/fetch-tailwind` downloads the pinned Tailwind CSS binary (v4.3.5) to `tools/tailwindcss` (git-ignored).
   Only the first run needs the network. Each run checks the sha256 against `deploy/tailwind.sha256sums`, and
   downloads the binary again on a mismatch. The bundle never downloads a binary itself, so run this script before

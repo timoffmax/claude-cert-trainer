@@ -12,6 +12,7 @@ use App\Enum\Relevance;
 
 /**
  * Builds Question entities for tests; the stable key is "<bank>:<text key>", and answer keys are "<text key>-a", "<text key>-b"... in source order.
+ * Without a given bank, a question belongs to the public bank of its exam topic's certification.
  */
 trait QuestionFactoryTrait
 {
@@ -24,7 +25,7 @@ trait QuestionFactoryTrait
     private function makeQuestion(
         string $textKey,
         array $correctFlags = [true, false, false, false],
-        Bank $bank = Bank::ClaudeArchitect,
+        ?Bank $bank = null,
         string $category = '1.1 Agentic loops',
         Relevance $relevance = Relevance::Current,
         ?string $docUrl = null,
@@ -35,6 +36,7 @@ trait QuestionFactoryTrait
         array $answerTexts = [],
     ): Question {
         $answers = [];
+        $bank ??= $examTopic->certification()->pack()->bank();
 
         foreach ($correctFlags as $index => $isCorrect) {
             $letter = self::LETTERS[$index];

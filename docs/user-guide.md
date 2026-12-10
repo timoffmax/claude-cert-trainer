@@ -1,12 +1,27 @@
 # User guide
 
-This guide shows how to practise for the Anthropic exam "Claude Certified Architect - Foundations" with
-claude-cert-trainer. It is for learners. To create or manage accounts, see [Accounts](accounts.md).
+This guide shows how to practise with claude-cert-trainer for two Anthropic exams: "Claude Certified Architect -
+Foundations" (CCAR-F) and "Claude Certified Developer - Foundations" (CCDV-F). It is for learners. To create or
+manage accounts, see [Accounts](accounts.md).
 
 The app is unofficial and is a study aid. Anthropic did not review the questions, and an answer can be wrong or out
 of date. Examine each doubtful answer in the Anthropic documentation.
 
-The exam has five domains. Each domain has a weight: its share of the questions of the real exam.
+## The certifications
+
+The app trains for one certification at a time. You select it in the header (see "Select a certification").
+
+| | Architect - Foundations (CCAR-F) | Developer - Foundations (CCDV-F) |
+|---|---|---|
+| Timed exam in the app | 60 questions | 70 questions |
+| Time limit | 120 minutes | 120 minutes |
+| Pass mark of the real exam | 720 of 1,000 | 720 of 1,000 |
+| Pass line in the app (an estimate) | 72% | 72% |
+| Domains | 5 | 8 |
+
+The real CCDV-F exam has 70 questions and scores 60 of them. The app asks 70 questions and scores all of them.
+
+Each domain has a weight: its share of the questions of the real exam. The domains of CCAR-F:
 
 | Domain | Weight |
 |---|---|
@@ -16,8 +31,46 @@ The exam has five domains. Each domain has a weight: its share of the questions 
 | Prompt Engineering & Structured Output | 20% |
 | Context Management & Reliability | 15% |
 
-Each question also has a category. In the public bank, the category is a task statement of the exam guide, for
-example "1.1 Agentic loops".
+The domains of CCDV-F:
+
+| Domain | Weight |
+|---|---|
+| Agents and Workflows | 17% |
+| Applications and Integration | 20% |
+| Claude Code | 8% |
+| Eval, Testing, and Debugging | 10% |
+| Model Selection and Optimization | 12% |
+| Prompt and Context Engineering | 15% |
+| Security and Safety | 8% |
+| Tools and MCP | 10% |
+
+Each question also has a category. In the CCAR-F bank, the category is a task statement of the exam guide, for
+example "1.1 Agentic loops". In the CCDV-F bank, the category is an objective of the exam guide, for example
+"1.1 Architecture and runtime selection".
+
+### Select a certification
+
+The header shows the code of the selected certification, for example **CCAR-F**. A new account starts with CCAR-F.
+
+1. Select the code in the header. On a phone, open **Menu**: the certification buttons are below the links.
+2. Select a certification.
+
+The app stores the choice in your account. The dashboard, the **New quiz** page, the attempt list, the question
+list, the statistics, the review, the weak list and the roadmap show again for the new certification. From each
+other page, for example an attempt, a question or an open quiz, the app goes to the dashboard. The **New quiz**
+page has the same buttons under **Switch the certification**.
+
+After a switch:
+
+- The dashboard, the wizard, the question list, the statistics, the weak list, the review, the attempt list and
+  the roadmap show only the selected certification. Nothing is deleted: switch back to see the other data.
+- Each new quiz asks only questions of the selected certification.
+- An open quiz stays open and keeps its own certification, time limit and pass line. The dashboard card names its
+  certification. A new quiz closes it, as each new quiz does.
+- A closed quiz of the other certification still opens by its address. Its page shows its own certification. It
+  offers no retry and no practice: switch to its certification first.
+- A page that was open in another tab before the switch cannot start a quiz or mark a roadmap step. The app shows
+  "The certification changed. Check the page and start again." and changes nothing. Load the page again.
 
 ## The pages
 
@@ -25,26 +78,65 @@ The header has these links:
 
 - **Dashboard**: your open quiz, if there is one, your progress, one recommended next step and the buttons to start
   a new quiz. See "The dashboard".
+- **Roadmap**: the study path to the exam of the selected certification. See "The roadmap".
 - **New quiz**: the quiz wizard.
-- **Attempts**: all your quizzes, newest first, also the open and abandoned ones. A closed quiz opens its review
+- **Attempts**: all your quizzes of the selected certification, newest first, also the open and abandoned ones. A closed quiz opens its review
   with the debrief. An open quiz has **Continue**, or **Save result** when its time ended. The **Domains** column shows
   the ticked domains, or "All" for a quiz without a ticked domain. A drill and a review show a dash, because they ask
   their own questions. The column also says "doubted questions skipped" for a quiz that left out the doubted
   questions.
-- **Questions**: every question, with filters by bank, domain, relevance, fix and answer check, and a text search.
+- **Questions**: every question of the selected certification, with filters by bank, domain, relevance, fix and
+  answer check, and a text search. The question page has a **Certification** row.
 - **Stats**: your statistics.
 - **Review**: the questions that are due for a spaced review, and the review run.
 - **Weak**: your weak questions and the drill.
 
-On a narrow screen the links are in the **Menu** list. The account menu holds **Change password**, **Log out** and the
-theme buttons.
+On a narrow screen the links are in the **Menu** list. The certification menu is next to the account menu. The
+account menu holds **Change password**, **Log out** and the theme buttons.
+
+Every page shows only the selected certification. The sections below say "the exam" for the exam of that
+certification.
+
+## The roadmap
+
+The **Roadmap** page is the study path to the exam of the selected certification. It has these stages:
+
+1. **Core courses**: the official courses of Anthropic for every learner.
+2. **Role courses**: the official courses for the role of the certification.
+3. **Exam prep courses**: the official courses that prepare for the exam.
+4. **Exam guide**: the official exam guide.
+5. **Practise in this app**: one row per domain.
+6. **Register for the exam**: who can take an exam, and the certification page.
+7. **Go deeper** (optional): more courses. This stage does not count in the progress line.
+
+About the links:
+
+- The courses, the exam guide and the certification pages are material of Anthropic on the sites of Anthropic. The
+  app only links to them. Each link opens in a new tab.
+- A step with the mark **Partner** needs an account of a Claude Partner Network organisation. The exam needs one
+  too. A step with the mark **Public** opens without an account.
+- A step shows its duration when its source states one. A stage shows the sum.
+
+To track your progress:
+
+1. Open a step and do it on the site of Anthropic.
+2. Select **Mark as done** next to the step. **Done - undo** removes the mark.
+
+The page shows "n of m done" per stage. The line at the top counts the steps of the stages that are not optional,
+and the domains that are ready. Each account has its own marks, per certification. The app cannot know if you
+finished a course: the mark is your own note.
+
+The stage **Practise in this app** shows each domain with its weight, its readiness and its coverage. **Practise**
+starts a training quiz of 10 questions of the domain. **Set up** opens the wizard with the domain ticked. See
+"Readiness per domain" and "Practise a domain".
 
 ## The dashboard
 
 The dashboard is the start page. It shows these parts, from top to bottom:
 
 - **Quiz in progress** or **Open quiz**: only while a quiz is open. The card shows the mode. It also shows the
-  domains when the quiz has ticked domains: a drill and a review have none. See "Start a quiz".
+  domains when the quiz has ticked domains: a drill and a review have none. When the quiz belongs to the
+  certification that is not selected, the card shows its code before the mode. See "Start a quiz".
 - **Next step**: one recommended action with one button.
 - The progress row and **Weakest domains**: only after your first scored answer.
 - **Practice** and **Exam simulation**: **New quiz** opens the wizard, and the other button starts the timed exam.
@@ -86,12 +178,13 @@ open, its **Continue** or **Resume** is the main button.
 
 ## Start a quiz
 
-The **New quiz** page is a wizard of three steps: **Mode**, **Domains** and **Start**. The last step shows a summary
-before you start.
+The **New quiz** page first names the selected certification. Below it is a wizard of three steps: **Mode**,
+**Domains** and **Start**. The last step shows a summary before you start.
 
 1. Select the mode: **Training** or **Exam**.
 2. Optional: tick the exam domains to practise. Without a tick, the quiz takes every domain.
-3. Select the length: 5, 10, 20, 40 or 60 questions. Tick or clear **Skip questions the answer check doubts**.
+3. Select the length: 5, 10, 20, 40 or the length of the real exam (60 for CCAR-F, 70 for CCDV-F). Tick or clear
+   **Skip questions the answer check doubts**.
 4. Examine the summary. Select **Change** next to a line to return to its step. Then **Back to summary** returns to
    the summary.
 5. Select **Start**.
@@ -102,13 +195,13 @@ Some rules:
   summary then shows "All, by the exam weights". See "The pick by the exam weights".
 - When you tick domains, the quiz takes only the ticked domains. The exam weights do not apply then.
 - The timed exam ignores the domains.
-- The default length is 60 for an exam, the length of the real exam. It is 10 for training. The length follows the
-  mode until you pick a length.
+- The default length for an exam is the length of the real exam: 60 for CCAR-F, 70 for CCDV-F. It is 10 for
+  training. The length follows the mode until you pick a length.
 - **Skip questions the answer check doubts** leaves out each question whose answer check says "looks wrong" or
   "undecided", or has a trust below 80%. A question without a check stays. A question whose answers an admin's fix
   replaced stays too. An outdated check does not count. This rule is stricter than the **Check** filter of the
   **Questions** page: that filter and the prefill of a fix take a trust below 50%.
-- The public bank ships without answer checks, so the box changes nothing for its questions. See the section about
+- The public banks ship without answer checks, so the box changes nothing for their questions. See the section about
   the "AI-checked" panel.
 - In a new setup, the box is on for an exam and off for training. It follows the mode until you change it. Without
   JavaScript, set the box yourself: it does not follow the mode.
@@ -125,7 +218,9 @@ Some rules:
 ### The pick by the exam weights
 
 A training quiz, an exam and a timed exam without a ticked domain follow the weights of the real exam. Each domain
-gets its share of the length: 27%, 18%, 20%, 20% and 15%. The app rounds the shares so that their sum is the length.
+gets its share of the length. The app rounds the shares so that their sum is the length.
+
+CCAR-F (27%, 18%, 20%, 20% and 15%):
 
 | Length | Agentic Architecture | Tool Design & MCP | Claude Code | Prompt Engineering | Context Management |
 |---|---|---|---|---|---|
@@ -134,6 +229,18 @@ gets its share of the length: 27%, 18%, 20%, 20% and 15%. The app rounds the sha
 | 20 | 5 | 4 | 4 | 4 | 3 |
 | 10 | 3 | 2 | 2 | 2 | 1 |
 | 5 | 1 | 1 | 1 | 1 | 1 |
+
+CCDV-F (17%, 20%, 8%, 10%, 12%, 15%, 8% and 10%):
+
+| Length | Agents and Workflows | Applications and Integration | Claude Code | Eval, Testing, and Debugging | Model Selection | Prompt and Context | Security and Safety | Tools and MCP |
+|---|---|---|---|---|---|---|---|---|
+| 70 | 12 | 14 | 6 | 7 | 8 | 10 | 6 | 7 |
+| 40 | 7 | 8 | 3 | 4 | 5 | 6 | 3 | 4 |
+| 20 | 3 | 4 | 2 | 2 | 2 | 3 | 2 | 2 |
+| 10 | 2 | 2 | 1 | 1 | 1 | 1 | 1 | 1 |
+| 5 | 1 | 1 | 0 | 1 | 1 | 1 | 0 | 0 |
+
+A CCDV-F quiz of 5 questions cannot take all eight domains.
 
 More rules:
 
@@ -166,8 +273,9 @@ answers.
   exam does not.
 - **Exam**: the app shows the verdicts at the end. The app first picks the questions that you did not answer yet, as
   in training.
-- **Timed exam**: 60 questions in 120 minutes, the length and the time of the real exam. The app takes the questions
-  from every domain by the exam weights. Start it on the dashboard or with the button below the wizard.
+- **Timed exam**: the length and the time of the real exam. For CCAR-F: 60 questions in 120 minutes. For CCDV-F: 70
+  questions in 120 minutes, all scored. The app takes the questions from every domain by the exam weights. Start it
+  on the dashboard or with the button below the wizard.
 
 The answers of every question are checkboxes, because the real exam has items with more than one right answer.
 Tick each answer that you think is right.
@@ -215,8 +323,9 @@ exam shows this link only in its review.
 ## The review of a closed quiz
 
 Open **Attempts** and select a closed quiz. The review shows the summary, the debrief and each question with its
-marks. A timed exam also shows the time that you used against the limit of 120 minutes. An exam and a timed exam
-show their score against the pass line of 72% (see "The pass line").
+marks. The first row of the summary is the certification of the quiz. A timed exam also shows the time that you
+used against the limit of 120 minutes. An exam and a timed exam show their score against the pass line of 72%, an
+estimate (see "The pass line").
 
 The **Debrief** card shows for a finished or expired quiz. An abandoned quiz has no debrief. The card has three parts:
 
@@ -243,6 +352,8 @@ button.
 
 Each button closes an open quiz, as each new quiz does. The page warns you when a quiz is open.
 
+A quiz of the certification that is not selected shows no button. The page tells you to switch to its certification.
+
 The **Questions** card filters and finds the questions of the quiz:
 
 - **All**, **Wrong and unanswered** and **Flagged** select the questions that the page shows. Each link shows its
@@ -268,7 +379,7 @@ a long question text show the stored text. The app adds no syntax colours.
 
 ## Explanations
 
-When a bank explains its answer, the explanation shows below the answers. Each question of the public bank has an
+When a bank explains its answer, the explanation shows below the answers. Each question of a public bank has an
 explanation and a **Read the docs** link to the Anthropic documentation or, for some MCP questions, to the MCP
 documentation (modelcontextprotocol.io). You see it on the feedback page, in the attempt review and on the question
 page. When a fix changes the correct answers, the explanation is marked as the bank's original explanation.
@@ -278,7 +389,7 @@ page. When a fix changes the correct answers, the explanation is marked as the b
 The app can show an automatic check of the bank's marked answer under the explanation. A maintainer makes the check
 data offline against the documentation. The check can be wrong too.
 
-The public bank ships without check data. Thus the panel shows only for a question that has a check, for example in a
+The public banks ship without check data. Thus the panel shows only for a question that has a check, for example in a
 private pack with its own check file. Without a check, the page shows no panel, and the **Check** column of the
 **Questions** page shows a dash.
 
@@ -381,13 +492,16 @@ The **Stats** page shows your progress:
 - **Accuracy per domain**: for all time and for the last 30 days, with the trend against the 30 days before, and the
   readiness of each domain;
 - **Domain by week**: each domain by ISO week, for the last 12 weeks;
-- **Timed exams**: your timed-exam scores against the pass line of 72%;
-- **Per task statement**: the results per bank, and per category in each bank;
+- **Timed exams**: your timed-exam scores against the pass line of 72% (an estimate);
+- **Per category**: the results per bank, and per category in each bank;
 - **Single vs multiple answers**: the results for questions with one right answer and with more than one;
 - **Coverage per domain**: how much of each domain you saw.
 
-In **Per task statement**, open a bank to see its categories. In the public bank, a category is a task statement of
-the exam guide. A private pack shows as its own bank with its own categories.
+In **Per category**, open a bank to see its categories. In the CCAR-F bank, a category is a task statement of
+the exam guide. In the CCDV-F bank, a category is an objective of the exam guide. A private pack shows as its own
+bank with its own categories.
+
+The page counts only the answers of quizzes of the selected certification.
 
 Only scored answers of finished or expired quizzes count. An open or abandoned quiz does not count. An unanswered exam
 question counts as wrong in the accuracy and in the exam scores. It does not count in the **Latest answer** column, in
@@ -396,8 +510,9 @@ zone that the server sets.
 
 ### The pass line
 
-The real exam passes at 720 on a scaled score from 100 to 1,000. It scales the scores and publishes no percent of
-right answers. The app cannot compute a scaled score. It compares your share of right answers with a line of 72%.
+The real exam of each certification passes at 720 on a scaled score from 100 to 1,000. It scales the scores and
+publishes no percent of right answers. The app cannot compute a scaled score. It compares your share of right
+answers with a line of 72%.
 
 - The line is an estimate. 720 of 1,000 is not 72% of the questions.
 - A score above the line in the app does not mean that you pass the real exam.
@@ -445,7 +560,8 @@ Some bank answers are wrong. An admin can save a fix on the question page. The f
 - **Excluded**: the question is never asked and is not scored.
 
 A fix grades all past answers again, so your scores and weak questions can change. When the bank changes or drops a
-question after a fix, the fix shows under **Needs review** on the **Questions** page. There are two cases:
+question after a fix, the fix shows under **Needs review** on the **Questions** page. That list shows the fixes of
+the selected certification. There are two cases:
 
 - **stale**: the bank changed the question after the fix. Until an admin saves the fix again or removes it, the
   bank's answers grade the question, and its answers do not count in the statistics.
@@ -484,7 +600,7 @@ choice stays in this browser only. Without JavaScript, the app follows the syste
 
 The app works on a phone:
 
-- Below 1024 CSS pixels, the header links move into the **Menu** list. It works without JavaScript.
+- Below 1280 CSS pixels, the header links move into the **Menu** list. It works without JavaScript.
 - Below 640 CSS pixels, wide tables show one card per row.
 - During a quiz, a bar at the top shows the question number. In an exam it also has a link to the question grid, and
   in a timed exam the time left.

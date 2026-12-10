@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Stats;
 
 use App\Enum\NextStepKind;
-use App\Quiz\ExamRules;
 use DateInterval;
 use DateTimeImmutable;
 
@@ -33,7 +32,7 @@ final readonly class NextStepChooser
     {
         $minSeen = $this->examMinSeen($summary);
         $hasSeenEnough = ($minSeen <= $summary->seenCount);
-        $hasFailedLastExam = $this->isBelowPassMark($summary->lastExam);
+        $hasFailedLastExam = $this->isBelowPassMark($summary);
         $isReady = $summary->isEveryRatedTopicReady() && (false === $hasFailedLastExam);
         $isExamDue = $isReady || $this->hasNoRecentExam($summary->lastExam, $now);
         $isExamTime = $hasSeenEnough && $isExamDue;
@@ -60,17 +59,19 @@ final readonly class NextStepChooser
     }
 
     /**
-     * Tells whether the last closed timed exam scored below the unofficial pass line; false without one.
+     * Tells whether the last closed timed exam scored below the certification's unofficial pass line; false without
+     * one.
      *
-     * @param ExamScore|null $lastExam
+     * @param DashboardSummary $summary
      *
      * @return bool
      */
-    private function isBelowPassMark(?ExamScore $lastExam): bool
+    private function isBelowPassMark(DashboardSummary $summary): bool
     {
-        $percent = $lastExam?->accuracy->percent();
+        $percent = $summary->lastExam?->accuracy->percent();
+        $passMark = $summary->certification->passMarkPercent();
 
-        return (null !== $percent) && (ExamRules::PASS_MARK_PERCENT > $percent);
+        return (null !== $percent) && ($passMark > $percent);
     }
 
     /**

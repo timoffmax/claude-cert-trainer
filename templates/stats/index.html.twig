@@ -6,6 +6,7 @@
 {% block width %}max-w-5xl{% endblock %}
 
 {% block body %}
+    {% set pass_mark = certification.passMarkPercent %}
     <h1>Stats</h1>
 
     <p class="hint">
@@ -105,7 +106,7 @@
     {% if has_scores or (report.examScores is not empty) %}
         <section class="card stats-exams">
             <h2>Timed exams</h2>
-            <p class="hint">The line is {{ pass_mark }}% of right answers: an estimate of the pass mark. The real exam passes at {{ pass_score }} of {{ score_scale }} on a scaled score and publishes no percent.</p>
+            <p class="hint">The line is {{ pass_mark }}% of right answers: an estimate of the pass mark. The real exam passes at {{ certification.passScore }} of {{ certification.scoreScale }} on a scaled score and publishes no percent.</p>
             {% if report.examScores is empty %}
                 <p class="placeholder mb-0">No closed timed exam yet.</p>
             {% else %}
@@ -134,12 +135,12 @@
 
     {% if has_scores %}
         <section class="card stats-banks">
-            <h2>Per task statement</h2>
+            <h2>Per category</h2>
             {% if report.banks is empty %}
                 <p class="placeholder mb-0">No scored answers yet.</p>
             {% else %}
-                <p class="hint">Open a bank to see its task statements (the categories of its questions).</p>
-                {#- One disclosure per bank: its summary holds the bank's score, its task statements open on demand. -#}
+                <p class="hint">Open a bank to see its categories: the task statements or objectives of the exam guide.</p>
+                {#- One disclosure per bank: its summary holds the bank's score, its categories open on demand. -#}
                 {% for bank in report.banks %}
                     <details class="bank-details border-b border-line last:border-b-0">
                         <summary class="bank-row grid min-h-11 grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 py-2 tabular-nums sm:grid-cols-[1fr_auto_10rem]">

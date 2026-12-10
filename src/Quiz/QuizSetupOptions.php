@@ -6,6 +6,7 @@ namespace App\Quiz;
 
 use App\Entity\Attempt;
 use App\Enum\AttemptMode;
+use App\Enum\Certification;
 use App\Enum\ExamTopic;
 
 /**
@@ -25,8 +26,12 @@ final readonly class QuizSetupOptions
     /** The wizard's last step: the length and the summary. */
     public const int SUMMARY_STEP = 3;
 
-    /** The wizard step of each error field (QuizSetupParser::FIELD_*), as numbered in templates/quiz/new.html.twig. */
+    /**
+     * The wizard step of each error field (QuizSetupParser::FIELD_*, and the certification of a stale page), as
+     * numbered in templates/quiz/new.html.twig.
+     */
     public const array FIELD_STEPS = [
+        Certification::FIELD => self::FIRST_STEP,
         QuizSetupParser::FIELD_MODE => self::FIRST_STEP,
         QuizSetupParser::FIELD_TOPICS => self::TOPICS_STEP,
         QuizSetupParser::FIELD_LENGTH => self::SUMMARY_STEP,
@@ -114,18 +119,19 @@ final readonly class QuizSetupOptions
      *
      * @param array{mode: string, length: string, skip_doubted: string, topics: list<string>} $values
      * @param array<string, list<string>> $errors
+     * @param Certification $certification
      *
      * @return array{mode: string, length: string, skip_doubted: string, topics: list<string>}
      */
-    public function postedValues(array $values, array $errors): array
+    public function postedValues(array $values, array $errors, Certification $certification): array
     {
         $result = $values;
         $mode = $this->offeredModeOf($values);
         $skipsDoubted = QuizSetupParser::skipsDoubted($values[QuizSetupParser::FIELD_SKIP_DOUBTED], $mode);
         $result[QuizSetupParser::FIELD_SKIP_DOUBTED] = $this->skipDoubtedValue($skipsDoubted);
         $hasLengthError = isset($errors[QuizSetupParser::FIELD_LENGTH]);
-        $preset = QuizSetup::presetOf($values[QuizSetupParser::FIELD_LENGTH]);
-        $defaultLength = $this->defaultLengthOf($values);
+        $preset = QuizSetup::presetOf($values[QuizSetupParser::FIELD_LENGTH], $certification);
+        $defaultLength = $this->defaultLengthOf($values, $certification);
         $isPicked = ((null !== $preset) && ($defaultLength !== $preset));
 
         if ((false === $hasLengthError) && (false === $isPicked)) {
@@ -169,16 +175,17 @@ final readonly class QuizSetupOptions
      * Returns the preset the length buttons start with: the posted one, the setup's default for none, else null.
      *
      * @param array{mode: string, length: string, skip_doubted: string, topics: list<string>} $values
+     * @param Certification $certification
      *
      * @return int|null
      */
-    public function selectedLength(array $values): ?int
+    public function selectedLength(array $values, Certification $certification): ?int
     {
         $value = $values[QuizSetupParser::FIELD_LENGTH];
-        $result = QuizSetup::presetOf($value);
+        $result = QuizSetup::presetOf($value, $certification);
 
         if (self::DEFAULT_LENGTH_VALUE === $value) {
-            $result = $this->defaultLengthOf($values);
+            $result = $this->defaultLengthOf($values, $certification);
         }
 
         return $result;
@@ -203,18 +210,22 @@ final readonly class QuizSetupOptions
     }
 
     /**
-     * Returns the values of the modes whose own default length is the long one (QuizSetup::defaultLength).
+     * Returns the values of the modes whose own default length is the certification's exam length
+     * (QuizSetup::defaultLength).
+     *
+     * @param Certification $certification
      *
      * @return list<string>
      */
-    public function longDefaultModes(): array
+    public function longDefaultModes(Certification $certification): array
     {
         $result = [];
+        $longLength = $certification->examLength();
 
         foreach (self::MODES as $mode) {
-            $length = QuizSetup::defaultLength($mode);
+            $length = QuizSetup::defaultLength($mode, $certification);
 
-            if (QuizSetup::DEFAULT_LONG_LENGTH === $length) {
+            if ($longLength === $length) {
                 $result[] = $mode->value;
             }
         }
@@ -269,16 +280,17 @@ final readonly class QuizSetupOptions
     }
 
     /**
-     * Returns the default length of the form values; an unknown mode counts as training.
+     * Returns the default length of the form values for the certification; an unknown mode counts as training.
      *
      * @param array{mode: string, length: string, skip_doubted: string, topics: list<string>} $values
+     * @param Certification $certification
      *
      * @return int
      */
-    private function defaultLengthOf(array $values): int
+    private function defaultLengthOf(array $values, Certification $certification): int
     {
         $mode = $this->offeredModeOf($values);
 
-        return QuizSetup::defaultLength($mode);
+        return QuizSetup::defaultLength($mode, $certification);
     }
 }

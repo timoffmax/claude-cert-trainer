@@ -429,6 +429,23 @@ final class QuizWizardScriptTest extends TestCase
         self::assertSame('60', $this->summary($state)['length']);
     }
 
+    public function testAnExamOfAnotherLengthAndOtherDomainsNeedsNoChangeOfTheScript(): void
+    {
+        $exam = $this->runScript('other-exam', 'check-mode-exam');
+        $back = $this->runScript('other-exam', 'check-mode-exam,check-mode-training');
+        $picked = $this->runScript('other-exam', 'next,check-topics[]-dev_tools_mcp,check-topics[]-agentic_architecture,next,check-length-70,submit');
+
+        self::assertSame('70', $exam['length']);
+        self::assertSame('70 (the default)', $this->summary($exam)['length']);
+        self::assertSame(self::ALL_DOMAINS, $this->summary($exam)['topics']);
+        self::assertSame('10', $back['length']);
+        self::assertSame(1, $picked['submitted']);
+        self::assertSame('70', $picked['length']);
+        self::assertSame('70', $this->summary($picked)['length']);
+        self::assertSame(self::AGENTIC . ', Tools and MCP', $this->summary($picked)['topics']);
+        self::assertSame('(2 ticked)', $picked['topicCount']);
+    }
+
     /**
      * @return array<string, mixed>
      */

@@ -410,6 +410,28 @@ final class PackReaderTest extends KernelTestCase
         }
     }
 
+    public function testPublicPackLeavesOutTheQuestionsOfAnotherCertificationAndCountsThemAsInvalid(): void
+    {
+        self::bootKernel();
+        $banks = $this->createTempDirectory('banks');
+        mkdir("{$banks}/claude-developer");
+        file_put_contents("{$banks}/claude-developer/SOURCE", "version 1\n");
+        copy(self::FIXTURES . '/categories/tool-design-mcp.yml', "{$banks}/claude-developer/tool-design-mcp.yml");
+        copy(self::FIXTURES . '/developer/dev-tools-mcp.yml', "{$banks}/claude-developer/dev-tools-mcp.yml");
+
+        try {
+            $contents = self::getContainer()->get(PackReader::class)->read(Pack::ClaudeDeveloper, new BankFolders($banks, self::NO_PRIVATE_BANKS));
+        } finally {
+            $this->removeTempDirectory($banks);
+        }
+
+        self::assertNotNull($contents);
+        $ids = array_map(static fn ($question): string => $question->sourceId, $contents->questions);
+        self::assertSame(['D8O1-01', 'D8O1-02'], $ids);
+        self::assertSame(1, $contents->outOfScopeCount);
+        self::assertSame(3, $contents->invalidCount);
+    }
+
     private function copyPrivatePack(string $fixture, string $target, string $source): void
     {
         mkdir($target);

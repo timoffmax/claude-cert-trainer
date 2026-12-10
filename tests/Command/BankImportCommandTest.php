@@ -6,6 +6,7 @@ namespace App\Tests\Command;
 
 use App\Bank\BankImporter;
 use App\Command\BankImportCommand;
+use App\Enum\Pack;
 use App\Tests\MigratedDatabaseTrait;
 use App\Tests\TempDirectoryTrait;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
@@ -27,18 +28,19 @@ final class BankImportCommandTest extends KernelTestCase
     public function testImportsThenSkipsWithIfChanged(): void
     {
         $tester = $this->tester();
+        $packCount = count(Pack::publicPacks());
 
         self::assertSame(Command::SUCCESS, $tester->execute([]));
         $display = $tester->getDisplay();
         self::assertMatchesRegularExpression(self::IMPORTED_LINE, $display);
-        self::assertSame(1, substr_count($display, ' questions, '));
+        self::assertSame($packCount, substr_count($display, ' questions, '));
         self::assertStringNotContainsString('private', $display);
 
         self::assertSame(Command::SUCCESS, $tester->execute(['--if-changed' => true]));
-        self::assertSame(1, substr_count($tester->getDisplay(), 'unchanged since the last import: skipped'));
+        self::assertSame($packCount, substr_count($tester->getDisplay(), 'unchanged since the last import: skipped'));
 
         self::assertSame(Command::SUCCESS, $tester->execute([]));
-        self::assertSame(1, substr_count($tester->getDisplay(), '0 inserted, 0 updated, 0 retired, 0 revived'));
+        self::assertSame($packCount, substr_count($tester->getDisplay(), '0 inserted, 0 updated, 0 retired, 0 revived'));
     }
 
     public function testDryRunSaysSoAndWritesNothing(): void
@@ -47,7 +49,7 @@ final class BankImportCommandTest extends KernelTestCase
 
         self::assertSame(Command::SUCCESS, $tester->execute(['--dry-run' => true]));
 
-        self::assertSame(1, substr_count($tester->getDisplay(), '(dry run, nothing written)'));
+        self::assertSame(count(Pack::publicPacks()), substr_count($tester->getDisplay(), '(dry run, nothing written)'));
         $connection = self::getContainer()->get('doctrine.dbal.default_connection');
         $count = $connection->fetchOne('SELECT COUNT(*) FROM question');
         self::assertIsNumeric($count);

@@ -8,7 +8,7 @@ use App\Enum\Pack;
 
 /**
  * Leaves out the questions whose normalised text an earlier pack (or, in the private pack, an earlier
- * folder) holds, and chains the pack's input hash to those packs, so that a change there imports this pack again.
+ * folder) holds for the same certification, and chains the pack's input hash to those packs, so that a change there imports this pack again.
  */
 final readonly class DuplicateFilter
 {
@@ -18,6 +18,9 @@ final readonly class DuplicateFilter
 
     /** The one folder that every question of a public pack shares, so that a public pack never filters itself. */
     private const string PUBLIC_FOLDER = '';
+
+    /** Separates the certification from the normalised text in a text key. */
+    private const string KEY_SEPARATOR = ' ';
 
     /**
      * Takes the normaliser that the duplicate texts are compared with.
@@ -34,7 +37,7 @@ final readonly class DuplicateFilter
      * use this one rule), else the pack as it is.
      *
      * @param PackContents $contents
-     * @param array<string, true> $earlierTexts normalised text => true
+     * @param array<string, true> $earlierTexts text key => true
      * @param list<string> $earlierHashes
      *
      * @return PackContents
@@ -52,7 +55,7 @@ final readonly class DuplicateFilter
     }
 
     /**
-     * Returns the normalised texts of the pack's questions.
+     * Returns the text keys (certification and normalised text) of the pack's questions.
      *
      * @param PackContents $contents
      *
@@ -63,11 +66,27 @@ final readonly class DuplicateFilter
         $result = [];
 
         foreach ($contents->questions as $question) {
-            $text = $this->normalizer->normalize($question->text);
+            $text = $this->textKey($question);
             $result[$text] = true;
         }
 
         return $result;
+    }
+
+    /**
+     * Returns the key that two questions share when they have the same normalised text in the same certification.
+     *
+     * @param SourceQuestion $question
+     *
+     * @return string
+     */
+    private function textKey(SourceQuestion $question): string
+    {
+        $text = $this->normalizer->normalize($question->text);
+        $certification = $question->assignment->topic->certification();
+        $separator = self::KEY_SEPARATOR;
+
+        return "{$certification->value}{$separator}{$text}";
     }
 
     /**
@@ -89,7 +108,7 @@ final readonly class DuplicateFilter
      * those left out.
      *
      * @param PackContents $contents
-     * @param array<string, true> $earlierTexts normalised text => true
+     * @param array<string, true> $earlierTexts text key => true
      * @param string $earlierHash
      *
      * @return PackContents
@@ -101,7 +120,7 @@ final readonly class DuplicateFilter
         $folderOfText = [];
 
         foreach ($contents->questions as $question) {
-            $text = $this->normalizer->normalize($question->text);
+            $text = $this->textKey($question);
             $folder = $this->folder($contents->pack, $question);
             $firstFolder = $folderOfText[$text] ?? $folder;
             $isDuplicate = (isset($earlierTexts[$text]) || ($firstFolder !== $folder));

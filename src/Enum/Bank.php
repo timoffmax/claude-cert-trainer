@@ -10,6 +10,7 @@ namespace App\Enum;
 enum Bank: string
 {
     case ClaudeArchitect = 'claude-architect';
+    case ClaudeDeveloper = 'claude-developer';
     case Private = 'private';
 
     /**
@@ -21,6 +22,7 @@ enum Bank: string
     {
         return match ($this) {
             self::ClaudeArchitect => 'Claude Architect',
+            self::ClaudeDeveloper => 'Claude Developer',
             self::Private => 'Private packs',
         };
     }

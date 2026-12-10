@@ -36,7 +36,7 @@ final readonly class QuestionPool
     public function questions(QuizSetup $setup): array
     {
         $result = [];
-        $questions = $this->questionRepository->findPool(skipsDoubted: $setup->skipsDoubted, topics: $setup->topics);
+        $questions = $this->questionRepository->findPool(skipsDoubted: $setup->skipsDoubted, certification: $setup->certification, topics: $setup->topics);
 
         foreach ($questions as $question) {
             $questionId = (int)$question->getId();

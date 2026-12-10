@@ -259,6 +259,38 @@ final class BankImporterPacksTest extends KernelTestCase
         self::assertSame(['private:mine:routing-01', 'private:mine:routing-02'], $this->stableKeys(Bank::Private));
     }
 
+    public function testPrivateQuestionWithATextOfAnotherCertificationIsNoDuplicate(): void
+    {
+        mkdir("{$this->private}/dev");
+        file_put_contents("{$this->private}/dev/SOURCE", "version 1\nformat categories-yaml\n");
+        copy(self::FIXTURES . '/developer/dev-tools-mcp.yml', "{$this->private}/dev/dev-tools-mcp.yml");
+
+        $reports = $this->import();
+
+        self::assertSame(0, $reports[Pack::Private->value]->duplicateCount);
+        self::assertContains('claude-architect:ROUT-03', $this->stableKeys(Bank::ClaudeArchitect));
+        self::assertSame(['private:dev:D8O1-01', 'private:dev:D8O1-02', 'private:mine:routing-01', 'private:mine:routing-02'], $this->stableKeys(Bank::Private));
+        self::assertSame($this->question('claude-architect:ROUT-03')->getText(), $this->question('private:dev:D8O1-02')->getText());
+        self::assertSame(ExamTopic::DevToolsMcp, $this->question('private:dev:D8O1-02')->getExamTopic());
+    }
+
+    public function testEachPublicPackImportsTheDomainFilesOfItsCertification(): void
+    {
+        mkdir("{$this->banks}/claude-developer");
+        file_put_contents("{$this->banks}/claude-developer/SOURCE", "version 2026-12-11\n");
+        copy(self::FIXTURES . '/developer/dev-tools-mcp.yml', "{$this->banks}/claude-developer/dev-tools-mcp.yml");
+        $this->entityManager()->clear();
+        $folders = new BankFolders($this->banks, $this->private);
+
+        $reports = self::getContainer()->get(BankImporter::class)->import(Pack::cases(), $folders, ifChanged: false, dryRun: false);
+
+        self::assertSame([Pack::ClaudeArchitect, Pack::ClaudeDeveloper, Pack::Private], array_map(static fn (ImportReport $report): Pack => $report->pack, $reports));
+        self::assertSame(2, $reports[1]->insertedCount);
+        self::assertSame(0, $reports[1]->invalidCount);
+        self::assertSame(['claude-developer:D8O1-01', 'claude-developer:D8O1-02'], $this->stableKeys(Bank::ClaudeDeveloper));
+        self::assertSame(ExamTopic::DevToolsMcp, $this->question('claude-developer:D8O1-01')->getExamTopic());
+    }
+
     public function testMissingPrivateFolderIsSkippedAndKeepsTheImportedRows(): void
     {
         $this->import();

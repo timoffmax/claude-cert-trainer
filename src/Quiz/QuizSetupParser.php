@@ -5,13 +5,15 @@ declare(strict_types=1);
 namespace App\Quiz;
 
 use App\Enum\AttemptMode;
+use App\Enum\Certification;
 use App\Enum\ExamTopic;
+use App\Support\CertificationField;
 use App\Support\InputText;
 use Symfony\Component\HttpFoundation\InputBag;
 
 /**
- * Checks the posted setup form: a known mode, known domains and a length preset or none, with
- * each error keyed by its field. The "skip doubted questions" box has no error: any other value is the mode's default.
+ * Checks the posted setup form against the user's certification: a known mode, domains of that certification and one
+ * of its length presets or none, each error keyed by its field. The "skip doubted questions" box has no error.
  */
 final readonly class QuizSetupParser
 {
@@ -40,20 +42,24 @@ final readonly class QuizSetupParser
     public const string ERROR_UNKNOWN_TOPIC = 'A ticked domain does not exist.';
 
     /**
-     * Returns the checked setup, or every error by field with the submitted values; the timed exam ignores the rest.
+     * Returns the checked setup of the user's certification, or every error by field with the submitted values; a
+     * form made for another certification is refused, and the timed exam ignores the rest.
      *
      * @param InputBag<string> $input
+     * @param Certification $selected the user's certification; the posted one never picks it
      *
      * @return QuizSetupResult
      */
-    public function parse(InputBag $input): QuizSetupResult
+    public function parse(InputBag $input, Certification $selected): QuizSetupResult
     {
         $values = $this->values($input);
         $mode = AttemptMode::tryFrom($values[self::FIELD_MODE]);
+        $isStale = CertificationField::isStale($input, $selected);
 
-        return match ($mode) {
-            AttemptMode::TimedExam => $this->timedExamSetup($values),
-            default => $this->parseChosenSetup($values),
+        return match (true) {
+            $isStale => $this->staleSetup($values),
+            (AttemptMode::TimedExam === $mode) => $this->timedExamSetup($values, $selected),
+            default => $this->parseChosenSetup($values, $selected),
         };
     }
 
@@ -98,35 +104,51 @@ final readonly class QuizSetupParser
     }
 
     /**
-     * Returns the fixed timed-exam setup with no error.
+     * Returns no setup and the error of a form made for another certification, keyed by the certification field.
      *
      * @param array{mode: string, length: string, skip_doubted: string, topics: list<string>} $values
      *
      * @return QuizSetupResult
      */
-    private function timedExamSetup(array $values): QuizSetupResult
+    private function staleSetup(array $values): QuizSetupResult
     {
-        $setup = QuizSetup::timedExam();
+        $errors = [Certification::FIELD => [CertificationField::MESSAGE_STALE]];
+
+        return new QuizSetupResult(null, $errors, $values);
+    }
+
+    /**
+     * Returns the fixed timed-exam setup of the certification with no error.
+     *
+     * @param array{mode: string, length: string, skip_doubted: string, topics: list<string>} $values
+     * @param Certification $certification
+     *
+     * @return QuizSetupResult
+     */
+    private function timedExamSetup(array $values, Certification $certification): QuizSetupResult
+    {
+        $setup = QuizSetup::timedExam($certification);
 
         return new QuizSetupResult($setup, [], $values);
     }
 
     /**
-     * Checks the setup the user chose on the form: training or exam with its domains and length.
+     * Checks the setup the user chose on the form: training or exam with domains and a length of the certification.
      *
      * @param array{mode: string, length: string, skip_doubted: string, topics: list<string>} $values
+     * @param Certification $certification
      *
      * @return QuizSetupResult
      */
-    private function parseChosenSetup(array $values): QuizSetupResult
+    private function parseChosenSetup(array $values, Certification $certification): QuizSetupResult
     {
         $errors = [];
         $mode = $this->mode($values[self::FIELD_MODE]);
         $errors = $this->withError($errors, self::FIELD_MODE, (null === $mode), self::ERROR_MODE);
-        $topics = ExamTopic::listOf($values[self::FIELD_TOPICS]);
+        $topics = ExamTopic::listOf($values[self::FIELD_TOPICS], $certification);
         $hasUnknownTopic = (count($topics) !== count($values[self::FIELD_TOPICS]));
         $errors = $this->withError($errors, self::FIELD_TOPICS, $hasUnknownTopic, self::ERROR_UNKNOWN_TOPIC);
-        $length = $this->length($values[self::FIELD_LENGTH], $mode);
+        $length = $this->length($values[self::FIELD_LENGTH], $mode, $certification);
         $isLengthSent = ('' !== $values[self::FIELD_LENGTH]);
         $hasLengthError = ((null === $length) && ($isLengthSent || (null !== $mode)));
         $errors = $this->withError($errors, self::FIELD_LENGTH, $hasLengthError, self::ERROR_LENGTH);
@@ -135,7 +157,7 @@ final readonly class QuizSetupParser
 
         if (true === $isComplete) {
             $skipsDoubted = self::skipsDoubted($values[self::FIELD_SKIP_DOUBTED], $mode);
-            $setup = new QuizSetup($mode, $length, skipsDoubted: $skipsDoubted, topics: $topics);
+            $setup = new QuizSetup($mode, $certification, $length, skipsDoubted: $skipsDoubted, topics: $topics);
         }
 
         return new QuizSetupResult($setup, $errors, $values);
@@ -182,19 +204,21 @@ final readonly class QuizSetupParser
     }
 
     /**
-     * Returns the picked preset, the default for an empty or missing field, or null for any other value.
+     * Returns the picked preset of the certification, the default for an empty or missing field, or null for any
+     * other value.
      *
      * @param string $value
      * @param AttemptMode|null $mode
+     * @param Certification $certification
      *
      * @return int|null
      */
-    private function length(string $value, ?AttemptMode $mode): ?int
+    private function length(string $value, ?AttemptMode $mode, Certification $certification): ?int
     {
-        $result = QuizSetup::presetOf($value);
+        $result = QuizSetup::presetOf($value, $certification);
 
         if ((QuizSetupOptions::DEFAULT_LENGTH_VALUE === $value) && (null !== $mode)) {
-            $result = QuizSetup::defaultLength($mode);
+            $result = QuizSetup::defaultLength($mode, $certification);
         }
 
         return $result;

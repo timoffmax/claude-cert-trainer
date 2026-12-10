@@ -1,0 +1,508 @@
+categories:
+  - name: "5.1 Generation mechanics and model options"
+    questions:
+      - id: "D5O1-01"
+        type: "single"
+        question: "A team moves a summarisation service to a newer model generation and keeps its cost forecast, which was built from token counts measured on the old model. The prompts did not change, yet the reported input tokens per request are about a third higher and some long documents no longer fit. What is the most likely cause?"
+        answers:
+          - { value: "The new model writes its prompt cache on every request, and cache writes are reported as extra input tokens", correct: false }
+          - { value: "The new model uses a different tokenizer, so the same text produces more tokens than on the old model", correct: true }
+          - { value: "The new model adds hidden system tokens to each request, and these tokens are billed as normal input tokens", correct: false }
+          - { value: "The new model counts its thinking tokens as input tokens, so every request that reasons reports a larger prompt", correct: false }
+        explanation: >-
+          Token counts depend on the tokenizer of the model: newer generations use a tokenizer that produces more tokens for
+          the same text, so counts measured on an older model cannot be reused for cost or context-window fit. The fix is to
+          call token counting with the target `model`. Cache writes only happen when the request uses `cache_control`, and
+          nothing in the prompts changed; system-added tokens are not billed; thinking tokens are output tokens, not input.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/token-counting"
+      - id: "D5O1-02"
+        type: "single"
+        question: "A gateway calls the token counting endpoint before each Messages request to decide which model receives the prompt. A reviewer asks what the gateway can rely on. Which statement about this endpoint is correct?"
+        answers:
+          - { value: "It returns the input tokens and a prediction of the output tokens, so the full request cost is known up front", correct: false }
+          - { value: "It returns an input token estimate, but each call is counted against the rate limit for message creation", correct: false }
+          - { value: "It returns an input token estimate free of charge, with a rate limit that is separate from message creation", correct: true }
+          - { value: "It returns the input tokens after prompt caching is applied, so tokens read from the cache are left out", correct: false }
+        explanation: >-
+          The endpoint takes the same inputs as a message (system, tools, images, PDFs) and returns `input_tokens` as an
+          estimate; it is free, and its requests-per-minute limit is independent of message creation. It cannot predict
+          output tokens, because output only exists after generation. It does not consume the Messages rate limit. It does
+          not use caching logic, even when the request carries `cache_control` blocks.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/token-counting"
+      - id: "D5O1-03"
+        type: "single"
+        question: "A support bot on a current-generation model sends a very large product manual in the system prompt and marks it with `cache_control`. The team assumes that cached tokens do not use the context window, so they let the conversation history grow freely. After many turns the API returns a 400 `invalid_request_error` that says the prompt is too long. Which explanation is correct?"
+        answers:
+          - { value: "The cache entry expired, and an expired prefix is counted twice until the next cache write has finished", correct: false }
+          - { value: "The organization hit its input tokens per minute limit, and the API reports this as a prompt that is too long", correct: false }
+          - { value: "The tool definitions are excluded from the cache, so only the tools can push the request over the limit", correct: false }
+          - { value: "Cached prefix tokens still occupy the context window, and caching changes only the price of these tokens", correct: true }
+        explanation: >-
+          Everything in the request counts toward the context window: system prompt, messages, tool definitions, and tokens
+          reported as `cache_read_input_tokens` or `cache_creation_input_tokens`. Prompt caching only changes what those
+          tokens cost. Cache expiry changes billing, not the token count; a rate limit returns a 429 `rate_limit_error`, not
+          this 400; tool definitions count like every other part of the request, cached or not.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/context-windows"
+      - id: "D5O1-04"
+        type: "single"
+        question: "On a current-generation model, the input of a request fits in the context window, but the input tokens plus `max_tokens` are larger than the window. What does the Messages API do?"
+        answers:
+          - { value: "It accepts the request and stops at the window limit with `stop_reason` `model_context_window_exceeded`", correct: true }
+          - { value: "It accepts the request, lowers the output limit to the space that is left, and stops with `stop_reason` `max_tokens`", correct: false }
+          - { value: "It accepts the request and removes the oldest messages from the history until the full output limit fits in the window", correct: false }
+          - { value: "It rejects the request before generation with a 400 error, because the output limit must always fit in the window", correct: false }
+        explanation: >-
+          On current models the API accepts a request whose input plus `max_tokens` exceeds the window, and a generation that
+          reaches the limit ends with `stop_reason: "model_context_window_exceeded"`, which the client treats as a truncated
+          response. The API does not rewrite `max_tokens` or report `max_tokens` for this case. It never drops history on its
+          own for a plain Messages request. The 400 error applies when the input alone is larger than the window.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/context-windows"
+      - id: "D5O1-05"
+        type: "single"
+        question: "A nightly job sends the same 5,000 tickets with byte-identical requests to the same pinned model ID and stores a category for each ticket. About 2% of the tickets get a different category than the night before. A developer suspects a bug in the HTTP client. What is the most likely cause?"
+        answers:
+          - { value: "The prompt cache expired between the two runs, so the model read a different prefix on the second night", correct: false }
+          - { value: "The token counting estimate differed between the runs, so the model received a slightly shorter prompt", correct: false }
+          - { value: "Generation samples each token, so identical requests can give different outputs on borderline inputs", correct: true }
+          - { value: "The provider replaced the weights behind the model ID, so the second run used a newer model version", correct: false }
+        explanation: >-
+          Output is produced by sampling, and the documentation states that identical inputs can produce different outputs
+          across calls, even with the lowest randomness setting; borderline tickets flip first. The design has to expect this:
+          constrain the label set, store one result, and measure consistency. A cache hit or miss changes cost and latency,
+          not the content the model sees. Token counting is not part of a Messages request. A model ID maps to fixed weights.
+        documentation: "https://platform.claude.com/docs/en/about-claude/glossary"
+      - id: "D5O1-06"
+        type: "single"
+        question: |
+          An extraction service was written two years ago. After the team moves it to a current model and the newest API version, every call fails with HTTP 400 and the error message names the `temperature` field.
+          ```
+          client.messages.create(
+              model=NEW_MODEL,
+              max_tokens=1024,
+              temperature=0,
+              messages=messages,
+          )
+          ```
+          Which change is correct?
+        answers:
+          - { value: "Remove the sampling parameter and get consistent output from the prompt, examples and a structured output schema", correct: true }
+          - { value: "Replace the parameter with `top_p=0`, which gives the same consistency and is accepted where `temperature` is rejected", correct: false }
+          - { value: "Keep the parameter and add `thinking` with type `disabled`, because the error comes from the mix with thinking", correct: false }
+          - { value: "Keep the parameter and wrap the call in a retry with exponential backoff, because a 400 is a transient error", correct: false }
+        explanation: >-
+          Current models reject non-default sampling parameters, and the newest API version removes `temperature`, `top_p` and
+          `top_k` for every model; the documented replacement is to omit them and guide behaviour with prompting. `top_p` is
+          rejected in the same way. Thinking is not the cause, and several current models also reject `disabled`. A 400 is a
+          request error that repeats on every retry.
+        documentation: "https://platform.claude.com/docs/en/api/migration-2026-10-21#sampling-parameters"
+      - id: "D5O1-07"
+        type: "single"
+        question: |
+          A chat backend uses adaptive thinking and reads the answer like this. It works for hard questions, but it raises an error on simple ones such as a greeting.
+          ```
+          response = client.messages.create(**params)
+          thinking = response.content[0]
+          answer = response.content[1].text
+          ```
+          What is the cause?
+        answers:
+          - { value: "Simple requests end with `stop_reason` `max_tokens`, so the text block is cut off before it is written", correct: false }
+          - { value: "With adaptive thinking the model can skip thinking on a simple request, so no thinking block exists", correct: true }
+          - { value: "With adaptive thinking the thinking block comes after the text block, so the two indexes are swapped", correct: false }
+          - { value: "Simple requests return the thinking in a separate field of `usage`, so `content` holds only one block", correct: false }
+        explanation: >-
+          In adaptive mode Claude evaluates each request and can answer a simple one directly, so the response has no
+          `thinking` block and `content[1]` does not exist; code must select blocks by `type`, not by position. A greeting
+          does not exhaust `max_tokens`. When a thinking block exists it precedes the text. `usage` reports token counts
+          only, never the thinking content.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/thinking-steering-and-cost"
+      - id: "D5O1-08"
+        type: "single"
+        question: |
+          A contract-analysis endpoint runs at high effort with `max_tokens` set to 2000. On the hardest contracts the response has no text block. The team confirms that these contracts need the deep reasoning. One such response reports:
+          ```
+          "stop_reason": "max_tokens",
+          "usage": {
+            "output_tokens": 2000,
+            "output_tokens_details": { "thinking_tokens": 1994 }
+          }
+          ```
+          Which change fixes this?
+        answers:
+          - { value: "Set the thinking `display` to `omitted`, so the thinking text no longer uses the output limit", correct: false }
+          - { value: "Add a system prompt line that asks for a short answer, so more of the limit is left for text", correct: false }
+          - { value: "Lower the effort level to `low`, so the model spends fewer of the output tokens on thinking", correct: false }
+          - { value: "Raise `max_tokens`, because thinking and answer text share this one hard limit on output", correct: true }
+        explanation: >-
+          `max_tokens` is a hard cap on total output, thinking plus response text, and here thinking used almost all of it.
+          The documented remedies are a higher cap or a lower effort level; because the reasoning is needed on these
+          contracts, the cap must rise. `display: "omitted"` only hides the text: the thinking tokens are still generated,
+          billed and counted. A request for a short answer does not reduce thinking. Lower effort would remove the reasoning
+          the team just confirmed as necessary.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/thinking-troubleshooting"
+      - id: "D5O1-09"
+        type: "multiple"
+        question: "A developer reviews a pull request that adds the effort setting to a Messages API integration. The description of the pull request makes five claims about effort. Which claims are correct? (choose 3)"
+        answers:
+          - { value: "Effort is set in `output_config.effort`, not inside the `thinking` object", correct: true }
+          - { value: "Effort accepts the value `adaptive`, which lets the model pick its own level", correct: false }
+          - { value: "Effort applies to all output tokens: text, tool calls and thinking", correct: true }
+          - { value: "Effort at `low` guarantees that a response contains no thinking block", correct: false }
+          - { value: "Effort is a behavioural signal, not a strict limit on the tokens used", correct: true }
+        explanation: >-
+          The effort level is a field of `output_config`, it shapes every output token (explanations, tool calls and their
+          arguments, and thinking), and it is soft guidance: only `max_tokens` is a hard limit. `adaptive` is a thinking mode,
+          not an effort value, so it must not be passed as effort. At low effort Claude still thinks on sufficiently hard
+          problems, so no level guarantees the absence (or the presence) of a thinking block.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/effort"
+      - id: "D5O1-10"
+        type: "single"
+        question: "A team lowers `output_config.effort` from the default level to `low` on a code-migration agent to cut latency. The model, the prompts and the tools stay the same. The traces now show fewer tool calls per task, several edits combined into one call, no stated plan before the first edit, and a final test run that is skipped more often. What explains the change?"
+        answers:
+          - { value: "Effort at `low` turns thinking off, and a model that does not think can send only one tool call in each response", correct: false }
+          - { value: "Effort at `low` reduces the output limit of a response, so the later tool calls of a turn are cut off by `max_tokens`", correct: false }
+          - { value: "Effort shapes tool calls as well as text and thinking, so at a lower level the agent calls fewer tools and acts sooner", correct: true }
+          - { value: "Effort at `low` routes the request to a smaller model tier, which follows a long agent prompt less strictly than before", correct: false }
+        explanation: >-
+          Effort affects all output tokens, including tool calls: at lower levels Claude tends to combine operations into
+          fewer tool calls, make fewer calls, proceed to action without preamble and confirm tersely, so the traces show
+          the documented behaviour of the setting. Tasks that need the checks get a higher level again. `low` does not turn
+          thinking off, and thinking does not limit the number of tool calls. Effort is a behavioural signal and leaves
+          `max_tokens` unchanged. The request is served by the same model at every effort level.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/effort"
+  - name: "5.2 Model tier selection and release planning"
+    questions:
+      - id: "D5O2-01"
+        type: "single"
+        question: "A team must choose a model tier for an insurance-claim triage feature. One engineer proposes to pick the tier that leads a public coding leaderboard. The team has 300 labelled historical claims and its production prompt. Which basis for the decision is the most defensible?"
+        answers:
+          - { value: "Pick the largest tier, because a model that leads public benchmarks will also lead on claim triage", correct: false }
+          - { value: "Run the production prompt on the labelled claims with each candidate tier and compare accuracy and cost", correct: true }
+          - { value: "Pick the tier with the largest context window, because a long claim file is the main risk for this task", correct: false }
+          - { value: "Ask each candidate tier to rate its own ability on claim triage, then select the most confident tier", correct: false }
+        explanation: >-
+          The documented way to decide on a model is a benchmark built for your own use case: test with your actual prompts
+          and data, compare accuracy, quality and edge cases, then weigh performance against cost. A public coding
+          leaderboard measures a different task. Context window size is a capability check, not a quality measure for
+          triage. A model's self-assessment is not evidence of task accuracy.
+        documentation: "https://platform.claude.com/docs/en/about-claude/models/choosing-a-model"
+      - id: "D5O2-02"
+        type: "single"
+        question: "A team tests a model upgrade in staging. Its regression suite holds 200 tasks that the current model passes almost every time. One run on the new model passes 186 tasks. One developer calls the drop noise, another wants to cancel the upgrade. What should the team do before it decides?"
+        answers:
+          - { value: "Run each task once more on the new model and keep the better of the two results for each task", correct: false }
+          - { value: "Lower the pass threshold of the suite to the new score, because a newer model has a different style", correct: false }
+          - { value: "Run several trials per task on both models and treat a drop that persists as a real regression", correct: true }
+          - { value: "Accept the upgrade if the harder capability suite improved, because that suite shows the real progress", correct: false }
+        explanation: >-
+          Outputs vary between runs, so one pass or fail per task cannot separate variance from a real regression; several
+          trials per task on both models can. A regression suite is expected to pass at close to 100%, and a decline that
+          persists signals that something is broken. Best-of-two measures whether one attempt can succeed, not reliability.
+          A lower threshold hides the signal. A gain on capability tasks does not show that existing behaviour still works.
+        documentation: "https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents"
+      - id: "D5O2-03"
+        type: "single"
+        question: "A team starts an autonomous agent that refactors large codebases over several hours. Wrong edits are expensive, and the budget for the first quarter is generous. The team wants to reduce cost later, when the workflow is stable. Which selection plan fits these requirements?"
+        answers:
+          - { value: "Start with the smallest tier and add automatic retries for each failed edit until the pass rate is acceptable", correct: false }
+          - { value: "Start with the middle tier at the highest effort level and keep this setup, so no later re-evaluation is needed", correct: false }
+          - { value: "Start with the smallest tier for planning and the most capable tier for edits, then tune both prompts together", correct: false }
+          - { value: "Start with a highly capable tier and tune its prompts, then lower effort or the tier while the evals hold", correct: true }
+        explanation: >-
+          For complex, high-autonomy work where accuracy outweighs cost, the documented approach is capability-first:
+          implement with a strong model, optimise the prompts, check the requirements, and only then increase efficiency by
+          lowering effort or moving down a tier. Retries on a weak model multiply wrong edits and cost. A fixed setup
+          without re-evaluation ignores the stated cost goal. A two-model pairing from day one adds a second variable
+          before one model has been measured.
+        documentation: "https://platform.claude.com/docs/en/about-claude/models/choosing-a-model"
+      - id: "D5O2-04"
+        type: "single"
+        question: "A document-review feature runs on a middle-tier model at the default effort level. Quality is above the bar, but the monthly cost is 30% over budget. The team has a graded eval suite and considers a move to the smallest tier or a pairing of two models. According to Anthropic's guidance on combining models, what should the team try first?"
+        answers:
+          - { value: "Sweep the effort levels on the current model and keep the lowest level at which the evals still pass", correct: true }
+          - { value: "Move all traffic to the smallest tier and raise its effort level to the maximum to restore the quality", correct: false }
+          - { value: "Add a smaller model as executor and keep the current model as an advisor that it consults on demand", correct: false }
+          - { value: "Lower `max_tokens` on the current model until the average cost per request fits the monthly budget", correct: false }
+        explanation: >-
+          The guidance is to tune one model before adding a second: sweep effort on the current model first, because effort
+          trades intelligence for latency and cost inside one model and most workloads end there. A tier change is the next
+          candidate only if the sweep leaves a gap, and it must be measured, not assumed. A pairing has to beat the single
+          model's whole curve of score against spend. A lower `max_tokens` cuts responses off instead of making them cheaper
+          to produce well.
+        documentation: "https://platform.claude.com/docs/en/about-claude/models/optimizing-for-cost-and-intelligence"
+      - id: "D5O2-05"
+        type: "single"
+        question: |
+          An editor plugin shows an inline completion only when the whole completion arrives within 400 ms. The product bar for accepted completions is 85%. The prompt is a few lines of code around the cursor, and it differs on each request. The team measured two tiers:
+          ```
+          tier      accepted   p95 full response   relative cost
+          middle    94%        1100 ms             5x
+          smallest  88%        310 ms              1x
+          ```
+          Which selection is justified?
+        answers:
+          - { value: "The middle tier with streaming, because the first token arrives early and the acceptance rate is higher", correct: false }
+          - { value: "The smallest tier, because it alone meets the latency limit and it still clears the quality bar", correct: true }
+          - { value: "The middle tier with a prompt cache, because a cached prefix brings the response time under the limit", correct: false }
+          - { value: "The smallest tier, because the lowest cost per request is the main criterion for a plugin feature", correct: false }
+        explanation: >-
+          The binding constraint is the 400 ms limit for the whole completion: only the smallest tier meets it, and its 88%
+          is above the 85% bar, so the extra quality of the middle tier cannot be used. Streaming improves time to first
+          token, not the time until the full response is there. A prompt cache needs a repeated prefix, and this
+          short prompt differs on each request. Cost is a benefit here, not the reason: the stem names latency and
+          quality as the requirements.
+        documentation: "https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/reduce-latency"
+      - id: "D5O2-06"
+        type: "single"
+        question: |
+          A team picks a tier for an agent that resolves billing tickets. It compares list prices per token and concludes that the smaller tier is the cheaper choice. A failed attempt is run again and billed again. A trial on 500 of its own tickets shows:
+          ```
+          tier      tickets resolved   spend per attempt
+          larger    95%                1.0 unit
+          smaller   50%                0.6 unit
+          ```
+          Which comparison should decide the tier?
+        answers:
+          - { value: "The list price per token, because the same ticket uses about the same number of tokens on both tiers", correct: false }
+          - { value: "The spend per attempt, because it already holds the token price and the token count of each tier", correct: false }
+          - { value: "The cost per resolved ticket on the team's own traffic, which here is lower for the larger tier", correct: true }
+          - { value: "The resolution rate alone, because the tier that resolves the most tickets needs the fewest retries", correct: false }
+        explanation: >-
+          The documented comparison is cost per completed task on your own traffic: a failed task still bills its tokens,
+          then the retry. Here the larger tier costs about 1.05 units per resolved ticket (1.0 / 0.95) and the smaller
+          tier 1.2 units (0.6 / 0.5), so the tier with the lower token price is the more expensive one. The list price
+          ignores both the token count and the failures. The spend per attempt ignores the failures. The resolution rate
+          alone ignores the spend of each attempt, so it cannot rank the tiers on cost.
+        documentation: "https://platform.claude.com/docs/en/about-claude/models/optimizing-for-cost-and-intelligence"
+      - id: "D5O2-07"
+        type: "single"
+        question: "A coding agent runs its whole loop on a smaller model. Traces show long serial sessions with many routine turns and a few hard design decisions, which only emerge in the middle of a session and where the agent stalls. An effort sweep on the smaller model did not close the gap, and the frontier model for the whole loop is over budget. Which multimodel strategy fits this workload?"
+        answers:
+          - { value: "The frontier model runs the loop and delegates every routine turn of the session to a smaller worker model", correct: false }
+          - { value: "The smaller model keeps the loop and consults the frontier model as an advisor at the hard decisions", correct: true }
+          - { value: "The frontier model writes one full plan up front, and the smaller model executes it without consultation", correct: false }
+          - { value: "The smaller model keeps the loop, and the frontier model reviews and rewrites the output of every turn", correct: false }
+        explanation: >-
+          The advisor strategy fits serial work that is hard only in spots: the smaller executor runs the loop and escalates
+          on demand, so frontier cost scales with how often the executor gets stuck. An orchestrator that delegates fits
+          work that fans out over independent parts or exceeds one context window, not one dependent chain. A single plan up
+          front cannot help at decisions that appear mid-session. A frontier review of every turn bills the frontier model
+          on all turns, which the budget excludes.
+        documentation: "https://platform.claude.com/docs/en/about-claude/models/optimizing-for-cost-and-intelligence"
+      - id: "D5O2-08"
+        type: "single"
+        question: "A production service calls a current-generation model through its model ID, which has no date suffix. An architect fears that this ID will one day point to a newer model without notice and asks for a release plan. Which statement about such a model ID is correct?"
+        answers:
+          - { value: "It is an alias that moves to each new minor version, so a date suffix must be added to pin a snapshot", correct: false }
+          - { value: "It is pinned only for requests that send the API version header, and floats to the newest model otherwise", correct: false }
+          - { value: "It is one fixed snapshot, and an updated model ships under a new ID, so a model change is a deliberate edit", correct: true }
+          - { value: "It keeps its name while its weights are refreshed in place, and each refresh is listed in the release notes", correct: false }
+        explanation: >-
+          For current generations the dateless ID is the canonical ID of one fixed snapshot: weights and configuration of an
+          existing ID are not updated, and a new version ships under a new ID with its own retirement schedule. The release
+          plan therefore centres on the moment the team changes the ID, with a regression run before it. The ID is not an
+          evergreen alias, the API version header selects API behaviour and not model weights, and weights are not refreshed
+          in place.
+        documentation: "https://platform.claude.com/docs/en/about-claude/models/model-ids-and-versions"
+      - id: "D5O2-09"
+        type: "single"
+        question: "A team receives an email: the model that its production service uses is deprecated, with a retirement date nine weeks ahead. The tech lead wants to postpone the work and says that a deprecated model only loses support. What happens on the Claude API if the service still sends the same model ID after the retirement date?"
+        answers:
+          - { value: "The requests are routed to the recommended replacement model, and a response header reports the substitution", correct: false }
+          - { value: "The requests are still served, but at a lower rate limit and without the reliability targets of active models", correct: false }
+          - { value: "The requests succeed for existing API keys, and only keys that are created after the retirement date are refused", correct: false }
+          - { value: "The requests fail with a not-found error, and no other model answers them in place of the retired model", correct: true }
+        explanation: >-
+          A deprecated model still works but has a retirement date; once retired, requests to it fail, and on the Claude API
+          the Messages API returns a 404 `not_found_error`. The documentation advises to test the application on the
+          replacement well before that date. There is no automatic rerouting to a replacement, no reduced-rate grace mode
+          after retirement, and no exemption for existing keys.
+        documentation: "https://platform.claude.com/docs/en/about-claude/model-deprecations"
+      - id: "D5O2-10"
+        type: "multiple"
+        question: "A team plans to move a production extraction service from an older model generation to a new release. The prompts stay the same, and the service has a regression eval suite with stored baseline scores. Which steps belong in the migration plan? (choose 3)"
+        answers:
+          - { value: "Run the regression suite with the real prompts on the new model and compare with the baseline before the switch", correct: true }
+          - { value: "Skip the eval run if the release notes list no breaking API change, because unchanged prompts behave the same", correct: false }
+          - { value: "Recount the prompts with the new model ID, then review the `max_tokens` values and the cost forecast", correct: true }
+          - { value: "Switch production to the new model ID first and treat a rise in user complaints as the regression signal", correct: false }
+          - { value: "Run the evals at several effort levels on the new model instead of carrying the old effort setting over", correct: true }
+        explanation: >-
+          A new release can change behaviour for unchanged prompts, so the plan measures before the switch: the regression
+          suite against the baseline, a fresh effort sweep (levels are calibrated per model, so an old setting does not carry
+          over), and new token counts, because a newer tokenizer can produce more tokens for the same text, which affects
+          `max_tokens` and cost. The absence of a breaking API change says nothing about model behaviour, so it cannot
+          replace the eval run. Complaints after a production switch detect a regression only after users are affected.
+        documentation: "https://platform.claude.com/docs/en/models/sonnet-5-5/migration-guide"
+  - name: "5.3 Cost diagnosis and optimization"
+    questions:
+      - id: "D5O3-01"
+        type: "single"
+        question: "A routing service sends 2,000 Messages API requests per hour. Each request has no tools, the same 300-token system prompt, marked with `cache_control`, and a short user message. Every response shows `cache_creation_input_tokens: 0` and `cache_read_input_tokens: 0`, and the API returns no error. What is the most likely cause?"
+        answers:
+          - { value: "The cache entry expires between two requests, so each request starts with an empty cache", correct: false }
+          - { value: "The marked prefix is below the minimum cacheable length of the model, so nothing is cached", correct: true }
+          - { value: "The requests come from several API keys of one workspace, and each key has its own cache", correct: false }
+          - { value: "The breakpoint is in `system`, but only blocks in `messages` can be written to the cache", correct: false }
+        explanation: >-
+          A prefix below the model's minimum cacheable length is processed without caching and without an error; two
+          zero cache fields in `usage` are the documented sign of this. An expired entry would show a new write
+          (`cache_creation_input_tokens` above 0) on each request, not zero. Caches are isolated per organization and
+          workspace, not per API key. Blocks in `tools`, `system` and `messages` can all be cached.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/prompt-caching"
+      - id: "D5O3-02"
+        type: "single"
+        question: |
+          A support bot builds its system prompt as shown. The requests arrive every few seconds, but each response reports `cache_creation_input_tokens: 18400` and `cache_read_input_tokens: 0`. Which change fixes this?
+          ```
+          system = [
+              {"type": "text", "text": f"Current time: {now_iso}"},
+              {"type": "text", "text": POLICY_MANUAL,
+               "cache_control": {"type": "ephemeral"}},
+          ]
+          ```
+        answers:
+          - { value: "Add `\"ttl\": \"1h\"` to the `cache_control` object of the policy manual block", correct: false }
+          - { value: "Replace the block marker with one top-level `cache_control` field on the request", correct: false }
+          - { value: "Add a second `cache_control` marker on the block that holds the current time", correct: false }
+          - { value: "Move the time block behind the breakpoint, for example into the user message", correct: true }
+        explanation: >-
+          The cache key is a hash of the whole prefix up to the breakpoint, so a timestamp in front of the manual
+          gives a new hash on every request: each one pays a cache write and none gets a read. With the time behind
+          the breakpoint the prefix is identical and later requests read it. A longer TTL does not help because the
+          content, not the lifetime, breaks the match; automatic caching puts the breakpoint on the last block, whose
+          prefix still holds the timestamp; a marker on the time block caches a prefix that changes each time.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/prompt-caching"
+      - id: "D5O3-03"
+        type: "single"
+        question: "An ordering assistant sends its prompt in this order: tool definitions, instructions (25,000 tokens together), a product catalog (40,000 tokens), then the conversation. The only cache breakpoint is on the last catalog block, and requests arrive every few seconds. A job regenerates the catalog every hour, and the first request after each regeneration reports `cache_creation_input_tokens` of about 65,000. Which change limits that write to the catalog part?"
+        answers:
+          - { value: "Add a second breakpoint on the last instructions block, in front of the catalog", correct: true }
+          - { value: "Move the catalog to the start of the prompt, in front of the tool definitions", correct: false }
+          - { value: "Set a 1-hour TTL on the catalog breakpoint to match the regeneration interval", correct: false }
+          - { value: "Put the catalog into a tool description so that it is cached with the tools", correct: false }
+        explanation: >-
+          Cache writes happen only at breakpoints, so with one breakpoint behind the catalog there is no entry for
+          the prefix that ends at the instructions; a layered breakpoint there keeps tools and instructions readable
+          when the catalog changes, and only the catalog is written again. The catalog cannot go in front of `tools`
+          (the order is tools, system, messages), and volatile content early in the prefix invalidates everything
+          behind it. A longer TTL does not survive a content change. A catalog inside a tool definition invalidates
+          the whole cache each hour.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/prompt-caching"
+      - id: "D5O3-04"
+        type: "single"
+        question: "A document review chat has two explicit breakpoints: one on the system prompt and one on the final block of each request. In each turn the user adds about 25 new text and document blocks, and the turns are one minute apart. The usage data shows that `cache_read_input_tokens` equals the size of the system prompt in every turn, and the whole growing history is billed as a cache write each time. Which change fixes this?"
+        answers:
+          - { value: "Remove the system prompt breakpoint so that the final one gets a longer lookback window", correct: false }
+          - { value: "Remove the block markers and use one top-level `cache_control` field on the request", correct: false }
+          - { value: "Keep an extra breakpoint on the last block of the previous turn, where the last write is", correct: true }
+          - { value: "Merge the system prompt into the first user message so that one entry covers both", correct: false }
+        explanation: >-
+          For each breakpoint the API checks at most 20 block positions backward for an entry that an earlier request
+          wrote. A turn that adds about 25 blocks moves the final breakpoint past that window, so the previous write is
+          not found and the history is written again. A breakpoint at the position of the previous write starts its own
+          lookback there and gets the hit. The window applies to each breakpoint separately, so a removed system breakpoint
+          does not widen it; automatic caching has the same 20-block window; a merged system prompt changes nothing
+          about the window.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/prompt-caching"
+      - id: "D5O3-05"
+        type: "multiple"
+        question: "A team builds a cost model for a chat product before it turns on prompt caching, and wants to enter only rules that the documentation states. Which statements are correct? (choose 3)"
+        answers:
+          - { value: "A cache read refreshes the lifetime of the entry at no additional cost", correct: true }
+          - { value: "The `input_tokens` field of `usage` counts the full prompt, including the tokens read from the cache", correct: false }
+          - { value: "More `cache_control` breakpoints add no cost by themselves; only written and read tokens are billed", correct: true }
+          - { value: "A cache write with the 1-hour lifetime is billed at a higher rate than a write with the 5-minute lifetime", correct: true }
+          - { value: "Two organizations that send a byte-identical prefix read the same cache entry", correct: false }
+        explanation: >-
+          Each use of a cached prefix refreshes its lifetime for free, breakpoints themselves cost nothing, and a
+          1-hour write has a higher multiplier of the base input price than a 5-minute write. `input_tokens` counts
+          only the tokens behind the last breakpoint; the total input is the sum of `input_tokens`,
+          `cache_creation_input_tokens` and `cache_read_input_tokens`. Caches are never shared between organizations.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/prompt-caching"
+      - id: "D5O3-06"
+        type: "single"
+        question: "A team reruns a regression evaluation of 20,000 cases every weekend with synchronous Messages API calls. Each case has a different prompt of about 400 tokens, so the requests share no prefix, and the scores are read on Monday. The team moves the run to the Message Batches API and changes nothing else. What is the expected effect on the token cost of the run?"
+        answers:
+          - { value: "About one tenth of the input cost: batch input tokens are billed at the cache read rate", correct: false }
+          - { value: "About half of the input cost only: the output tokens of a batch keep the standard price", correct: false }
+          - { value: "About half of the total: batch usage is charged at 50 percent for input and output tokens", correct: true }
+          - { value: "No change in the total: a batch raises the throughput, and tokens keep the standard price", correct: false }
+        explanation: >-
+          The Message Batches API charges all usage at 50 percent of the standard API prices, and the discount
+          applies to input tokens and output tokens alike, so a run that can wait for asynchronous results costs
+          about half. The discount is not limited to input tokens. The cache read rate belongs to prompt caching,
+          which needs a shared prefix that these requests do not have. A batch does raise the throughput, but it
+          also lowers the price.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/batch-processing"
+      - id: "D5O3-07"
+        type: "single"
+        question: "A team grades 50,000 essays in one Message Batch. Each request starts with the same 30,000-token rubric, marked with `cache_control` and the default lifetime, followed by one essay. The batch takes about 40 minutes. Most results show `cache_read_input_tokens: 0`, and results from the whole run show `cache_creation_input_tokens` of about 30,000. Which change is most likely to raise the cache hit rate?"
+        answers:
+          - { value: "Put a request with `max_tokens: 0` at the start of the batch to write the cache entry first", correct: false }
+          - { value: "Use the same `cache_control` block with `\"ttl\": \"1h\"` on the rubric in every request", correct: true }
+          - { value: "Set `stream: true` in the `params` of each request so that the entries are written sooner", correct: false }
+          - { value: "Move the rubric behind the essay text so that the breakpoint is on the last block", correct: false }
+        explanation: >-
+          Batch requests run asynchronously and a batch can take longer than 5 minutes, so entries with the default
+          lifetime expire between requests and the rubric is written again and again; the documentation recommends the
+          1-hour cache duration with identical `cache_control` blocks for shared context in batches. `max_tokens: 0` and `stream: true` are not supported
+          in batch requests and return a validation error. With the rubric behind the essay, the prefix differs in
+          every request and nothing can be shared.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/batch-processing"
+      - id: "D5O3-08"
+        type: "single"
+        question: "A report endpoint uses a 6,000-token system prompt, which is long enough to be cached on its model, and a short user message, and returns long reports. It gets about 800 requests a day at an even rate. The daily usage data shows about 5 million input tokens and 12 million output tokens, and an output token costs several times more than an input token. A teammate proposes prompt caching for the system prompt to cut the bill. What is the expected impact?"
+        answers:
+          - { value: "A small reduction: caching lowers only the input cost, and input is a minor share of this bill", correct: true }
+          - { value: "A reduction of about half: a cache hit discounts all tokens of the request, input and output", correct: false }
+          - { value: "A large reduction: with a cached prefix the model generates shorter reports for the same request", correct: false }
+          - { value: "No reduction: the surcharge for the cache write on each request cancels the saving on reads", correct: false }
+        explanation: >-
+          Output tokens dominate here in count and in price, and prompt caching has no effect on output token
+          generation: the response is the same as without caching. Only the cached input prefix gets a lower rate, so
+          the fix must address output length. A discount on all usage belongs to the Message Batches API, not to cache
+          hits. The write surcharge is paid only when an entry is created; at this request rate the later requests read
+          the entry and refresh it for free.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/prompt-caching"
+      - id: "D5O3-09"
+        type: "single"
+        question: "A research agent runs a tool loop on a model that supports task budgets. Some tasks use far more tokens than planned. The team wants the model to pace itself and finish with a summary near 150,000 tokens per task, and it also needs a limit that no single response can exceed. Which configuration meets both requirements?"
+        answers:
+          - { value: "`output_config.task_budget` of 150,000 for both, because the API stops a response when it is spent", correct: false }
+          - { value: "`max_tokens` of 150,000 for pacing, and `output_config.task_budget` as the enforced limit per response", correct: false }
+          - { value: "`output_config.task_budget` of 150,000 for pacing, and `max_tokens` as the enforced limit per response", correct: true }
+          - { value: "`output_config.effort` set to `low` for pacing, and `max_tokens` as the enforced limit of the whole loop", correct: false }
+        explanation: >-
+          A task budget gives the model a countdown for the whole agentic loop so that it can pace its work and finish
+          gracefully, but it is advisory; `max_tokens` is the enforced limit per request and truncates the response
+          with `stop_reason: "max_tokens"`. The task budget alone is a soft hint that the model can exceed. With the
+          roles swapped, `max_tokens` gives the model no countdown and the budget enforces nothing. Effort controls
+          how thoroughly the model works on each step, not a total, and `max_tokens` applies to each request, not to
+          the loop.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/task-budgets"
+      - id: "D5O3-10"
+        type: "single"
+        question: |
+          An agent loop sends the full, uncompacted history on every request and uses prompt caching. After the code below was added, `cache_read_input_tokens` dropped sharply and the agent started to stop long before 200,000 tokens of work. Which change fixes both symptoms?
+          ```
+          spent += resp.usage.input_tokens + resp.usage.output_tokens
+          output_config = {"task_budget": {
+              "type": "tokens",
+              "total": 200000,
+              "remaining": 200000 - spent,
+          }}
+          ```
+        answers:
+          - { value: "Raise `total` to 400,000 so that the early stop is compensated", correct: false }
+          - { value: "Send `remaining` only on every fifth request to limit the number of cache misses", correct: false }
+          - { value: "Replace the task budget with a lower `max_tokens` value on each request", correct: false }
+          - { value: "Set the budget once with `total` only and let the server keep the countdown", correct: true }
+        explanation: >-
+          The server counts each token of the loop once, so a client that sends the full history and also decrements
+          `remaining` under-reports the budget and the model finishes early; the changed value is also part of the
+          rendered prompt, so it invalidates the cached prefix on every request. For a loop with uncompacted history
+          the documentation says to omit `remaining`. A higher `total` keeps the cache misses and the wrong count;
+          a less frequent update still breaks the cache each time; `max_tokens` truncates one response and gives the
+          model nothing to pace against.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/task-budgets"

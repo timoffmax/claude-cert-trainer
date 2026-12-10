@@ -6,6 +6,7 @@ namespace App\Stats;
 
 use App\Entity\Question;
 use App\Entity\User;
+use App\Enum\Certification;
 use App\Quiz\PickCandidate;
 use App\Quiz\QuestionPicker;
 use App\Quiz\QuestionPool;
@@ -14,7 +15,8 @@ use App\Repository\StatsRepository;
 use Psr\Clock\ClockInterface;
 
 /**
- * Reads the review schedule of one user over the questions a quiz can still ask: live and not excluded.
+ * Reads the review schedule of one user and one certification over the questions a quiz can still ask: live and not
+ * excluded.
  */
 final readonly class ReviewQueue
 {
@@ -42,15 +44,16 @@ final readonly class ReviewQueue
     }
 
     /**
-     * Returns the user's schedule as of now, without the retired and the excluded questions.
+     * Returns the user's schedule of the certification as of now, without the retired and the excluded questions.
      *
      * @param User $user
+     * @param Certification $certification
      *
      * @return ReviewSchedule
      */
-    public function scheduleOf(User $user): ReviewSchedule
+    public function scheduleOf(User $user, Certification $certification): ReviewSchedule
     {
-        $events = $this->statsRepository->answerEvents($user);
+        $events = $this->statsRepository->answerEvents($user, $certification);
 
         return $this->scheduleFrom($events);
     }
@@ -89,17 +92,18 @@ final readonly class ReviewQueue
     }
 
     /**
-     * Returns the user's most overdue questions keyed by id, up to the length; a text that is due in several copies
-     * takes one place, as the picker keeps one copy of it.
+     * Returns the user's most overdue questions of the certification keyed by id, up to the length; a text that is due
+     * in several copies takes one place, as the picker keeps one copy of it.
      *
      * @param User $user
+     * @param Certification $certification
      * @param int $length
      *
      * @return array<int, Question>
      */
-    public function dueQuestions(User $user, int $length): array
+    public function dueQuestions(User $user, Certification $certification, int $length): array
     {
-        $schedule = $this->scheduleOf($user);
+        $schedule = $this->scheduleOf($user, $certification);
         $questions = $this->distinctDue($schedule);
 
         return array_slice($questions, self::FIRST_OFFSET, $length, preserve_keys: true);

@@ -6,6 +6,7 @@ namespace App\Entity;
 
 use App\Enum\AttemptMode;
 use App\Enum\AttemptStatus;
+use App\Enum\Certification;
 use App\Enum\ExamTopic;
 use App\Quiz\ExamRules;
 use App\Repository\AttemptRepository;
@@ -25,6 +26,7 @@ use SortDirection;
 #[ORM\Index(name: 'idx_attempt_status', columns: ['status'])]
 #[ORM\Index(name: 'idx_attempt_finished_at', columns: ['finished_at'])]
 #[ORM\Index(name: 'idx_attempt_user', columns: ['user_id'])]
+#[ORM\Index(name: 'idx_attempt_user_certification', columns: ['user_id', 'certification'])]
 class Attempt
 {
     private const int PERCENT = 100;
@@ -40,6 +42,10 @@ class Attempt
 
     #[ORM\Column(length: Question::ENUM_LENGTH, enumType: AttemptMode::class)]
     private AttemptMode $mode;
+
+    /** The exam the run trains for; a row stored before the app had a second certification holds the default. */
+    #[ORM\Column(length: Question::ENUM_LENGTH, enumType: Certification::class, options: ['default' => User::DEFAULT_CERTIFICATION->value])]
+    private Certification $certification;
 
     #[ORM\Column]
     private int $length;
@@ -91,16 +97,18 @@ class Attempt
      *
      * @param User $user
      * @param AttemptMode $mode
+     * @param Certification $certification
      * @param list<int> $questionIds
      * @param int $seed
      * @param DateTimeImmutable $startedAt
      * @param DateTimeImmutable|null $deadlineAt
      * @param bool $skipsDoubted
-     * @param list<ExamTopic> $topics the topics the setup picked; every topic when empty
+     * @param list<ExamTopic> $topics the topics the setup picked; every topic of the certification when empty
      */
     public function __construct(
         User $user,
         AttemptMode $mode,
+        Certification $certification,
         array $questionIds,
         int $seed,
         DateTimeImmutable $startedAt,
@@ -110,6 +118,7 @@ class Attempt
     ) {
         $this->user = $user;
         $this->mode = $mode;
+        $this->certification = $certification;
         $this->questionIds = $questionIds;
         $this->length = count($questionIds);
         $this->seed = $seed;
@@ -412,6 +421,16 @@ class Attempt
     }
 
     /**
+     * Returns the certification the attempt trains for; its pages take the exam numbers from it.
+     *
+     * @return Certification
+     */
+    public function getCertification(): Certification
+    {
+        return $this->certification;
+    }
+
+    /**
      * @return int
      */
     public function getLength(): int
@@ -465,7 +484,7 @@ class Attempt
     {
         $values = $this->topics ?? [];
 
-        return ExamTopic::listOf($values);
+        return ExamTopic::listOf($values, $this->certification);
     }
 
     /**

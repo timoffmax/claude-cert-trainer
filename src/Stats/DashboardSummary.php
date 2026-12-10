@@ -4,18 +4,20 @@ declare(strict_types=1);
 
 namespace App\Stats;
 
+use App\Enum\Certification;
 use App\Enum\ReadinessState;
 
 /**
- * Holds the progress numbers of one user that the dashboard shows and that decide its next step.
+ * Holds the progress numbers of one user in one certification that the dashboard shows and that decide its next step.
  */
 final readonly class DashboardSummary
 {
     private const int FIRST_OFFSET = 0;
 
     /**
-     * Takes the numbers; the topics are every exam topic in exam order.
+     * Takes the numbers; the topics are every exam topic of the certification in exam order.
      *
+     * @param Certification $certification
      * @param Accuracy $overall every scored answer
      * @param Accuracy $recent the scored answers of the last 30 days
      * @param ExamScore|null $lastExam the newest closed timed exam
@@ -26,6 +28,7 @@ final readonly class DashboardSummary
      * @param list<TopicReadiness> $topics
      */
     public function __construct(
+        public Certification $certification,
         public Accuracy $overall,
         public Accuracy $recent,
         public ?ExamScore $lastExam,

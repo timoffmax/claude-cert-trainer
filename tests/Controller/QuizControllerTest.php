@@ -11,10 +11,10 @@ use App\Entity\QuestionFix;
 use App\Enum\AttemptMode;
 use App\Enum\AttemptStatus;
 use App\Enum\Bank;
+use App\Enum\Certification;
 use App\Enum\ExamTopic;
 use App\Enum\FixStatus;
 use App\Enum\Relevance;
-use App\Quiz\ExamRules;
 use App\Quiz\QuizSetupOptions;
 use App\Repository\AttemptItemRepository;
 use App\Repository\StatsRepository;
@@ -90,7 +90,7 @@ final class QuizControllerTest extends WebTestCase
         'tool_design_mcp' => 2,
     ];
 
-    private const array SETUP_FIELD_NAMES = ['_token', 'length', 'mode', 'skip_doubted', 'topics[]'];
+    private const array SETUP_FIELD_NAMES = ['_token', 'certification', 'length', 'mode', 'skip_doubted', 'topics[]'];
 
     protected function setUp(): void
     {
@@ -107,7 +107,7 @@ final class QuizControllerTest extends WebTestCase
         self::assertResponseIsSuccessful();
         self::assertSame(['training', 'exam'], $crawler->filter('input[type="radio"][name="mode"]')->extract(['value']));
         self::assertCount(1, $crawler->filter('input[name="mode"][value="training"][checked]'));
-        self::assertSame(array_column(ExamTopic::cases(), 'value'), $crawler->filter('input[type="checkbox"][name="topics[]"]')->extract(['value']));
+        self::assertSame(array_column(ExamTopic::of(Certification::ClaudeArchitect), 'value'), $crawler->filter('input[type="checkbox"][name="topics[]"]')->extract(['value']));
         self::assertCount(0, $crawler->filter('input[name="topics[]"][checked]'));
         self::assertSame(['5', '10', '20', '40', '60'], $crawler->filter('input[type="radio"][name="length"]')->extract(['value']));
         self::assertSame('10', $this->checkedLength($crawler));
@@ -193,7 +193,7 @@ final class QuizControllerTest extends WebTestCase
 
         self::assertCount(1, $button);
         self::assertCount(0, $crawler->filter('form.setup-form button[form]'));
-        self::assertSame(['_token', 'mode'], $crawler->filter('.timed-offer form.timed-start input')->extract(['name']));
+        self::assertSame(['_token', 'mode', 'certification'], $crawler->filter('.timed-offer form.timed-start input')->extract(['name']));
 
         $this->client->submit($button->form());
 
@@ -854,7 +854,7 @@ final class QuizControllerTest extends WebTestCase
 
         $attemptId = $this->startQuiz(['mode' => 'exam', 'length' => '']);
 
-        self::assertSame(ExamRules::TIMED_EXAM_LENGTH, $this->attemptRow($attemptId)['length']);
+        self::assertSame(Certification::ClaudeArchitect->examLength(), $this->attemptRow($attemptId)['length']);
         self::assertSame(self::SPLIT_OF_60, $this->domainCounts($attemptId));
         self::assertNull($this->attemptRow($attemptId)['deadline_at']);
     }
@@ -1226,7 +1226,7 @@ final class QuizControllerTest extends WebTestCase
     private function scoredQuestionIds(): array
     {
         $entityManager = self::getContainer()->get(EntityManagerInterface::class);
-        $events = self::getContainer()->get(StatsRepository::class)->answerEvents($this->testUser($entityManager));
+        $events = self::getContainer()->get(StatsRepository::class)->answerEvents($this->testUser($entityManager), Certification::ClaudeArchitect);
         $ids = array_map(static fn (AnswerEvent $event): int => $event->questionId, $events);
         sort($ids);
 
@@ -1253,7 +1253,7 @@ final class QuizControllerTest extends WebTestCase
         $entityManager = self::getContainer()->get(EntityManagerInterface::class);
         $question = $entityManager->getRepository(Question::class)->findOneBy(['stableKey' => 'claude-architect:agentic5']);
         self::assertNotNull($question);
-        $attempt = new Attempt($this->testUser($entityManager), AttemptMode::Training, [(int)$question->getId()], 7, new DateTimeImmutable(), null);
+        $attempt = new Attempt($this->testUser($entityManager), AttemptMode::Training, Certification::ClaudeArchitect, [(int)$question->getId()], 7, new DateTimeImmutable(), null);
         new AttemptItem($attempt, 1, $question, array_column($question->getAnswers(), 'key'));
         $entityManager->persist($attempt);
         $entityManager->flush();

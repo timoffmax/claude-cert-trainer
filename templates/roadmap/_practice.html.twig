@@ -1,0 +1,35 @@
+{#- The practice stage of the roadmap: one row per exam domain of the certification with its weight, its readiness
+    estimate, its coverage and the two ways to practise it. Variables: topics (the domain statistics),
+    practice_length, open_attempt, now. -#}
+<p class="practise-hint hint">
+    Practise starts {{ practice_length }} training questions of the domain. Set up opens the quiz setup with the domain ticked.
+    Coverage counts the questions of the domain with at least one scored answer.
+</p>
+{% if open_attempt and (not open_attempt.isExpiredAt(now)) %}
+    <p class="alert alert-notice start-warning">
+        A quiz is still open (started {{ open_attempt.startedAt|date('Y-m-d H:i') }} UTC). {% include 'quiz/_new_start_effect.html.twig' with {attempt: open_attempt, starter: 'a domain practice'} only %}
+    </p>
+{% endif %}
+<table class="roadmap-practice data-table stack-table flat-stack">
+    <thead>
+        <tr>
+            <th scope="col">Domain</th>
+            <th scope="col">Weight</th>
+            <th scope="col">Readiness</th>
+            <th scope="col">Coverage</th>
+            <th scope="col"><span class="visually-hidden">Action</span></th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for row in topics %}
+            <tr class="practice-row practice-{{ row.topic.value }}">
+                <th scope="row">{{ row.topic.label }}</th>
+                <td class="weight whitespace-nowrap" data-label="Weight">{{ row.topic.weight }}%</td>
+                <td class="readiness whitespace-nowrap" data-label="Readiness">{% include 'stats/_readiness.html.twig' with {state: row.readiness.state} only %}</td>
+                <td class="coverage whitespace-nowrap" data-label="Coverage">{{ row.seenCount }}/{{ row.poolCount }}{% if row.coveragePercent is not null %} ({{ row.coveragePercent }}%){% endif %}</td>
+                <td class="topic-action">{% include 'stats/_practise.html.twig' with {topic: row.topic} only %}</td>
+            </tr>
+        {% endfor %}
+    </tbody>
+</table>
+<p class="link-line mb-0 mt-3"><a class="tap-link" href="{{ path('app_stats') }}">All statistics</a></p>

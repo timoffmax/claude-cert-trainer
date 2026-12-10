@@ -12,7 +12,27 @@ use App\Bank\BankFolders;
 enum Pack: string
 {
     case ClaudeArchitect = 'claude-architect';
+    case ClaudeDeveloper = 'claude-developer';
     case Private = 'private';
+
+    /**
+     * Returns the public packs (one per certification), in import order.
+     *
+     * @return list<self>
+     */
+    public static function publicPacks(): array
+    {
+        $result = [];
+        $packs = self::cases();
+
+        foreach ($packs as $pack) {
+            if (null !== $pack->certification()) {
+                $result[] = $pack;
+            }
+        }
+
+        return $result;
+    }
 
     /**
      * Returns the bank whose questions this pack holds.
@@ -23,7 +43,22 @@ enum Pack: string
     {
         return match ($this) {
             self::ClaudeArchitect => Bank::ClaudeArchitect,
+            self::ClaudeDeveloper => Bank::ClaudeDeveloper,
             self::Private => Bank::Private,
+        };
+    }
+
+    /**
+     * Returns the certification whose questions a public pack holds; null for Private, whose packs take any.
+     *
+     * @return Certification|null
+     */
+    public function certification(): ?Certification
+    {
+        return match ($this) {
+            self::ClaudeArchitect => Certification::ClaudeArchitect,
+            self::ClaudeDeveloper => Certification::ClaudeDeveloper,
+            self::Private => null,
         };
     }
 

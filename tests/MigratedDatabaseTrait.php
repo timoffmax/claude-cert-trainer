@@ -18,7 +18,7 @@ use Symfony\Component\HttpKernel\KernelInterface;
 trait MigratedDatabaseTrait
 {
     /** Children first, so that the foreign keys allow each DELETE. */
-    private const array TABLES = ['attempt_item', 'attempt', 'question_fix', 'question_check', 'bank_import', 'question', 'app_user'];
+    private const array TABLES = ['roadmap_tick', 'attempt_item', 'attempt', 'question_fix', 'question_check', 'bank_import', 'question', 'app_user'];
 
     private static bool $isMigrated = false;
 

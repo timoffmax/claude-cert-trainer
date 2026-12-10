@@ -1,0 +1,335 @@
+categories:
+  - name: "4.1 Evaluation design"
+    questions:
+      - id: "D4O1-01"
+        type: "single"
+        question: "A product manager writes one acceptance line for a new support-ticket classifier: \"The classifier should classify tickets well.\" The team must turn this line into a criterion that can block or allow a release. Which rewrite is the most useful success criterion?"
+        answers:
+          - { value: "At least 4 of 5 reviewers rate the labels as accurate in a weekly demo of 20 hand-picked tickets", correct: false }
+          - { value: "An F1 score of at least 0.85 on a held-out set of 2,000 labeled tickets, 5 points above the current baseline", correct: true }
+          - { value: "An accuracy of 100% on all tickets that the support team receives in production, checked each month", correct: false }
+          - { value: "An accuracy that rises by at least 1 point per release on the 200 tickets used to tune the prompt", correct: false }
+        explanation: >-
+          A good success criterion is specific, measurable, achievable and relevant: a named metric, a threshold, a held-out
+          test set and a baseline to compare with. The demo vote is a subjective impression of a few hand-picked tickets,
+          the zero-error target is not achievable, and a rise per release names no target level and is measured on the
+          tickets the prompt was tuned on, not on held-out data.
+        documentation: "https://platform.claude.com/docs/en/test-and-evaluate/develop-tests"
+      - id: "D4O1-02"
+        type: "single"
+        question: "A team routes each incoming ticket to exactly one of six queues with a Claude prompt that outputs only the queue name. They have 1,500 tickets with a human-assigned queue and want to run the evaluation on every prompt change. Which grading method fits this evaluation best?"
+        answers:
+          - { value: "An LLM grader that reads each output with a rubric and rates the routing quality from 1 to 5", correct: false }
+          - { value: "A weekly human review of 100 sampled outputs by two support leads who vote on each routing", correct: false }
+          - { value: "Code that compares the normalized output with the human-assigned queue and reports the accuracy", correct: true }
+          - { value: "Code that embeds the output and the human-assigned queue and reports the mean cosine similarity", correct: false }
+        explanation: >-
+          The task has one clear-cut categorical answer per case, so code-based exact match against the golden label is the
+          fastest, most reliable and most scalable grader. An LLM grader adds cost and non-determinism where no judgment is
+          needed, human review is slow and cannot run on every prompt change, and cosine similarity measures semantic
+          closeness of free text, not whether a label is the right one.
+        documentation: "https://platform.claude.com/docs/en/test-and-evaluate/develop-tests"
+      - id: "D4O1-03"
+        type: "single"
+        question: "A customer-facing booking agent must complete the same task correctly every time a customer asks. In the evaluation the agent succeeds in 75% of single trials, and each task is run 3 times. Which metric reports the reliability that this requirement asks for?"
+        answers:
+          - { value: "pass@3, the chance that at least one of the three trials succeeds, which is about 98% here", correct: false }
+          - { value: "pass@1, the share of tasks solved at the first attempt, which stays at 75% for any number of trials", correct: false }
+          - { value: "The mean score over all trials of all tasks, which smooths out the difference between the runs", correct: false }
+          - { value: "pass^3, the chance that all three trials succeed, which is about 42% at this per-trial rate", correct: true }
+        explanation: >-
+          pass^k is the probability that all k trials succeed (0.75 x 0.75 x 0.75 is about 0.42), so it measures the
+          consistency that a customer-facing agent needs. pass@k counts one success in k attempts and rises toward 100% as k
+          grows, which hides unreliable behaviour; pass@1 and a mean over trials both report the average attempt and say
+          nothing about success on every attempt.
+        documentation: "https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents"
+      - id: "D4O1-04"
+        type: "single"
+        question: "A team builds an LLM grader that marks each support reply as \"resolved\" or \"not resolved\". The grader will gate releases next month. Domain experts have already labeled 300 replies by hand. What must the team do before it relies on the grader's scores?"
+        answers:
+          - { value: "Run the grader on the 300 labeled replies and revise its rubric until it agrees closely with the experts", correct: true }
+          - { value: "Run the grader twice on every reply and keep only the replies where both runs return the same verdict", correct: false }
+          - { value: "Put all 300 labeled replies in the grader prompt as examples that anchor its later verdicts", correct: false }
+          - { value: "Ask the grader for a confidence value with each verdict and discard the verdicts with a low value", correct: false }
+        explanation: >-
+          An LLM grader is only trustworthy after it is calibrated against human-labeled data: you measure how far its
+          verdicts diverge from the expert labels and adjust the rubric until the gap is small. Two identical runs show
+          self-consistency, not correctness; with all labels used as examples no labeled reply is left to measure
+          agreement on; and a self-reported confidence value is not compared with any ground truth.
+        documentation: "https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents"
+      - id: "D4O1-05"
+        type: "multiple"
+        question: "An LLM grader scores answers of a billing assistant. Its prompt is \"Is this a good answer? Explain.\" Two runs on the same answer often give opposite conclusions, and the long explanations are hard to aggregate. Which changes make the grader more reliable? (choose 3)"
+        answers:
+          - { value: "Ask the grader for a longer free-form review so that an engineer can read more of its reasoning", correct: false }
+          - { value: "Give the grader a detailed rubric that states what a correct answer must and must not contain", correct: true }
+          - { value: "Let the grader reason first, for example with thinking turned on, and then output its verdict", correct: true }
+          - { value: "Let the assistant grade its own answer at the end of the same response to save a second request", correct: false }
+          - { value: "Restrict the verdict to a fixed label or a numeric scale that code can read and count", correct: true }
+        explanation: >-
+          The documented tips for LLM-based grading are a detailed, clear rubric, an empirical or specific output such as
+          "correct"/"incorrect" or a 1-5 scale, and reasoning before the score. Self-grading inside the same response breaks
+          the practice of grading with a separate call (and preferably a different model) and gives the generator's bias to
+          the grader; a longer free-form review is the purely qualitative output that is hard to assess quickly and at scale.
+        documentation: "https://platform.claude.com/docs/en/test-and-evaluate/develop-tests"
+      - id: "D4O1-06"
+        type: "single"
+        question: "A capability suite for a coding agent started at a 35% pass rate. After three releases it passes at 99% and no longer shows a difference between prompt versions. The tasks still describe behaviour that users depend on. What should the team do with this suite?"
+        answers:
+          - { value: "Raise the pass threshold of the suite to 100% so that the last failing task blocks every release", correct: false }
+          - { value: "Retire the suite and move its token budget to a new capability suite that has harder tasks", correct: false }
+          - { value: "Run it as a regression suite on every change, and write harder tasks for a new capability suite", correct: true }
+          - { value: "Keep it as the capability suite, and run it once a quarter until a release lowers the pass rate", correct: false }
+        explanation: >-
+          A capability evaluation should start at a low pass rate and gives no improvement signal once it is saturated, but
+          the same tasks are then exactly what a regression suite needs: a pass rate near 100% where any drop means that
+          something broke. A 100% threshold adds no hill to climb, a retired suite no longer protects the behaviour that
+          users depend on, and a quarterly run finds a regression months after the change that caused it.
+        documentation: "https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents"
+      - id: "D4O1-07"
+        type: "single"
+        question: "An evaluation checks that an agent calls `search_orders` when a user asks about an order. All 60 cases are order questions. After prompt tuning the suite passes at 100%, but in production the agent now calls `search_orders` on greetings and on questions about opening hours. Which change to the evaluation fixes the gap?"
+        answers:
+          - { value: "Add 200 more order questions with rare phrasings so that the suite covers the long tail of requests", correct: false }
+          - { value: "Add cases where the tool must not be called, and fail a trial when the agent calls it there", correct: true }
+          - { value: "Replace the tool-call check with an LLM grader that rates the helpfulness of the final answer", correct: false }
+          - { value: "Run each of the 60 existing cases five times and report how often the agent calls the tool", correct: false }
+        explanation: >-
+          A one-sided problem set produces one-sided optimization: the suite rewards every call and never punishes an
+          unneeded one, so it must also test the cases where the behaviour should not occur. More order questions and more
+          trials of the same cases keep the set one-sided, and a helpfulness grader does not check the tool decision that
+          went wrong.
+        documentation: "https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents"
+      - id: "D4O1-08"
+        type: "single"
+        question: "A grader for a refund agent passes a trial only if the transcript shows the calls `lookup_customer`, `check_policy`, `create_refund` in exactly this order. A new model version checks the policy first and then looks up the customer. The refunds in the test database are correct, but 40% of the trials now fail. Which change to the grader is the right one?"
+        answers:
+          - { value: "Add the new order to a list of accepted call sequences and extend the list when a new order appears", correct: false }
+          - { value: "Add a system prompt rule that makes the agent call the three tools in the order the grader expects", correct: false }
+          - { value: "Keep the sequence check and lower the pass threshold of the suite until the new model passes it", correct: false }
+          - { value: "Check the final state in the test database: a refund row with the correct amount and status", correct: true }
+        explanation: >-
+          Graders should check the outcome, the final state of the environment, and not the path: agents often find valid
+          approaches that the designer did not expect, and a fixed step sequence fails them. A list of accepted sequences is
+          the same brittle check with more maintenance, a prompt rule changes the product to satisfy a faulty test, and a
+          lower threshold hides real failures together with the false ones.
+        documentation: "https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents"
+      - id: "D4O1-09"
+        type: "single"
+        question: "One task in an agent evaluation has a 0% pass rate over 20 trials, while similar tasks in the same suite pass at about 70%. The transcripts of the failed trials show that the agent produces a plausible result each time. What is the most useful first step?"
+        answers:
+          - { value: "Move this task to a larger model tier and compare its pass rate with the rate of the current model", correct: false }
+          - { value: "Add three worked examples of this task type to the system prompt and repeat the 20 trials", correct: false }
+          - { value: "Remove the task from the suite and report the total score over the tasks that can pass", correct: false }
+          - { value: "Run a reference solution through the graders of this task and read the transcripts with their grades", correct: true }
+        explanation: >-
+          A 0% pass rate over many trials usually signals a broken task or grader, not an incapable agent, so first prove
+          that the task is solvable: a known-good reference solution must pass all graders, and the transcripts must show a
+          fair reason for each failure. A larger model and more examples tune the agent against a possibly faulty grader, and
+          removal of the task drops coverage without an answer to why it failed.
+        documentation: "https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents"
+      - id: "D4O1-10"
+        type: "single"
+        question: "A CI job runs each of 40 agent tasks once per commit. Two runs on the same commit pass 31 and then 35 tasks. The team now argues whether a prompt change that moved the result from 33 to 35 is a real improvement. Which change to the evaluation harness settles this kind of question?"
+        answers:
+          - { value: "Store the model responses of the first run and replay them, so that every later run is identical", correct: false }
+          - { value: "Report the better of two runs per commit, so that an unlucky run does not hide an improvement", correct: false }
+          - { value: "Run several trials per task and compare the success rate of each task before and after the change", correct: true }
+          - { value: "Replace the code graders with an LLM grader that can give partial credit to trials that almost pass", correct: false }
+        explanation: >-
+          Model output varies between runs, so one attempt is one sample: each task has its own success rate, and only
+          several trials per task show whether a change moved that rate or the run was lucky. Replayed responses hide the
+          variance and never test the new prompt, the better of two runs biases every score upward, and an LLM grader adds a
+          second source of non-determinism without more samples.
+        documentation: "https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents"
+  - name: "4.2 Failure-mode diagnosis"
+    questions:
+      - id: "D4O2-01"
+        type: "single"
+        question: |
+          A chat feature answers the first message well. On the second message ("What was my order number again?") Claude says that no order number was mentioned. The handler looks like this:
+          ```python
+          def reply(user_text):
+              r = client.messages.create(
+                  model=MODEL, max_tokens=1024, system=SYSTEM,
+                  messages=[{"role": "user", "content": user_text}],
+              )
+              return r.content[0].text
+          ```
+          What is the cause of this context loss?
+        answers:
+          - { value: "The model reached its context window after the first turn and dropped the earlier message", correct: false }
+          - { value: "The handler sends only the newest message, and the API keeps no history between requests", correct: true }
+          - { value: "The system prompt does not tell Claude to remember what the user said in earlier turns", correct: false }
+          - { value: "Prompt caching is off, so the earlier turn is not kept on the server for the next request", correct: false }
+        explanation: >-
+          The Messages API is stateless by default: each request must carry the full conversation, with the earlier
+          assistant `content` added back unchanged before the next user message. This is an integration fault, not a model
+          fault. Two short turns are far from a context window limit, a "remember" instruction cannot restore text that was
+          never sent, and prompt caching lowers the cost of a repeated prefix but does not store a conversation.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/working-with-messages#multiple-conversational-turns"
+      - id: "D4O2-02"
+        type: "single"
+        question: |
+          An internal tool for system administrators sometimes shows an empty answer bubble. The dashboards that alert on 4xx and 5xx rates stay green. A logged response:
+          ```
+          status: 200
+          stop_reason: "refusal"
+          stop_details: {type: "refusal", category: "cyber", explanation: "..."}
+          content: []
+          ```
+          The questions in these cases are ordinary hardening tasks. Which handling addresses the cause?
+        answers:
+          - { value: "Send the same request to the same model again with exponential backoff until it returns text", correct: false }
+          - { value: "Lower the alert threshold on the 5xx rate so that the dashboards catch these empty answers sooner", correct: false }
+          - { value: "Add a system prompt line that tells Claude to always answer the questions of administrators", correct: false }
+          - { value: "Branch on `stop_reason` equal to `refusal`, retry on a fallback model, and count refusals as a metric", correct: true }
+        explanation: >-
+          A classifier refusal is a successful HTTP 200 response with `stop_reason: "refusal"` and empty content, so error-rate
+          monitoring never sees it; the code must branch on the stop reason, and a refused request can usually be served by
+          another Claude model. The same request on the same model usually earns another refusal, a refusal is never a 5xx
+          response so no threshold on that rate can catch it, and a system prompt line does not switch off a safety
+          classifier.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback"
+      - id: "D4O2-03"
+        type: "single"
+        question: |
+          An invoice extractor uses structured outputs (`output_config.format` with a JSON schema). It fails only on invoices with more than 40 lines. A trace of one failure:
+          ```
+          status: 200
+          stop_reason: "max_tokens"
+          usage: {input_tokens: 5210, output_tokens: 1024}
+          text: '{"invoice_id":"A-118","lines":[{"sku":"X1","qty":2},{"sku":'
+          error: JSONDecodeError: Unterminated string
+          ```
+          Which recovery addresses the cause?
+        answers:
+          - { value: "Check `stop_reason` before parsing, and repeat the request with a higher `max_tokens` value", correct: true }
+          - { value: "Add few-shot examples of long invoices so that the model keeps to the JSON format to the end", correct: false }
+          - { value: "Run a JSON repair step that closes the open strings and brackets before the parser reads the text", correct: false }
+          - { value: "Mark every schema property as required so that the model cannot stop before the last field", correct: false }
+        explanation: >-
+          The output was cut off at the `max_tokens` limit, and a response with `stop_reason: "max_tokens"` can be incomplete
+          and not match the schema even with structured outputs; the fix is in the integration layer: detect the stop reason
+          and retry with a higher limit. Examples and stricter `required` lists treat a model-format problem that does not
+          exist here, and a repair step produces valid JSON that silently lacks the remaining invoice lines.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/structured-outputs#invalid-outputs"
+      - id: "D4O2-04"
+        type: "single"
+        question: "A coding assistant has an `edit_file` tool. A user writes: \"Can you suggest some changes to fix the flaky retry logic?\" The response has `stop_reason: \"end_turn\"`, one text block with four suggestions and no `tool_use` block. The team wants edits to be applied by default, and the assistant must still answer plain questions without a tool call. Which change fits?"
+        answers:
+          - { value: "Set `tool_choice` to `any` on every request so that each response contains a call to a tool", correct: false }
+          - { value: "Rewrite the description of `edit_file` to start with \"CRITICAL: You MUST use this tool\"", correct: false }
+          - { value: "Add a system prompt instruction to implement changes by default and not only suggest them", correct: true }
+          - { value: "Retry each response that has no `tool_use` block until the model returns a call to the tool", correct: false }
+        explanation: >-
+          Current models follow instructions precisely: asked to "suggest", Claude suggests, so the under-acting comes from
+          the wording and is fixed by an explicit instruction to act (a default-to-action block in the system prompt, or an
+          imperative request). A forced tool call on every request breaks plain questions, forceful "CRITICAL" wording makes
+          current models overtrigger the tool, and a retry loop treats a complete `end_turn` answer as a transient fault and
+          never ends on a plain question.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices"
+      - id: "D4O2-05"
+        type: "multiple"
+        question: "A contract Q&A feature puts a 60-page agreement in the prompt and asks Claude a question about it. Reviewers find answers that state a termination fee and a notice period that the agreement does not contain. The requests complete with `stop_reason: \"end_turn\"`, and the full agreement is in every request. Which prompt changes reduce this failure? (choose 3)"
+        answers:
+          - { value: "Add a role line that presents Claude as a senior contract lawyer with 20 years of experience", correct: false }
+          - { value: "Tell Claude that it may say it does not have enough information when the agreement is silent", correct: true }
+          - { value: "Enforce a JSON schema for the answer so that every response has the same fields and field types", correct: false }
+          - { value: "Have Claude first extract word-for-word quotes that are relevant, then answer only from those quotes", correct: true }
+          - { value: "Have Claude find a supporting quote for each claim and retract every claim that has no quote", correct: true }
+        explanation: >-
+          The trace rules out the integration layer (complete response, full document sent), so this is hallucination in the
+          model output, and the documented remedies are permission to admit uncertainty, quote-first grounding for long
+          documents, and claim-by-claim verification with retraction. A role line changes tone and focus but ties no claim to
+          the text, and a schema guarantees the shape of the answer, not that its values come from the agreement.
+        documentation: "https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/reduce-hallucinations"
+      - id: "D4O2-06"
+        type: "single"
+        question: "A pipeline parses Claude's answer with `json.loads`. About 2% of the responses start with \"Here is the JSON:\" or leave out the required field `currency`. The prompt already says \"Return only JSON with all fields\". All failed responses have `stop_reason: \"end_turn\"`. The downstream system needs every response to parse and to hold all required fields. Which change gives that guarantee?"
+        answers:
+          - { value: "Cut everything before the first brace with a regular expression and fill missing fields with null", correct: false }
+          - { value: "Repeat the instruction in capital letters at the start and at the end of the system prompt", correct: false }
+          - { value: "Catch the parse error and send the same request again, up to three times for each document", correct: false }
+          - { value: "Send the schema in `output_config.format` with type `json_schema` and the fields marked required", correct: true }
+        explanation: >-
+          The responses are complete (`end_turn`), so this is format drift in the model output, and a prompt instruction
+          cannot guarantee a format; structured outputs constrain decoding to the schema, which gives valid JSON with the
+          required fields and their types. The regular expression and the null fill hide missing data, louder instructions
+          lower the rate without a guarantee, and retries add cost and can fail three times in a row.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/structured-outputs"
+      - id: "D4O2-07"
+        type: "single"
+        question: |
+          An agent loop fails with a 400 error after Claude calls two tools in one turn. The `get_price` tool raised a timeout exception, and the loop skipped it. The trace:
+          ```
+          assistant: [tool_use id=toolu_01 get_stock],
+                     [tool_use id=toolu_02 get_price]
+          user:      [tool_result tool_use_id=toolu_01 "14 units"]
+          -> 400 invalid_request_error: tool_use ids were found
+             without tool_result blocks immediately after
+          ```
+          Which fix addresses the cause?
+        answers:
+          - { value: "Turn off parallel tool use so that an assistant turn never holds more than one tool call", correct: false }
+          - { value: "Send a `tool_result` for `toolu_02` as well, with `is_error` set to true and the timeout as content", correct: true }
+          - { value: "Retry the same request with exponential backoff until the API accepts the list of messages", correct: false }
+          - { value: "Remove the assistant message with the two tool calls from the history and ask the question again", correct: false }
+        explanation: >-
+          The request is malformed by the integration layer: the user message must hold one `tool_result` block for each
+          `tool_use` block, even when the tool failed, and a failure is reported with `is_error: true` and an instructive
+          message so that Claude can retry or explain. Without parallel calls a skipped failed call still leaves a `tool_use`
+          with no result, an unchanged 400 request fails again on every retry, and removing the assistant turn throws away
+          the stock result and repeats the same fault on the next timeout.
+        documentation: "https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls"
+      - id: "D4O2-08"
+        type: "single"
+        question: "An HR assistant answers \"How long is parental leave?\" with \"12 weeks\" in one session and \"16 weeks\" in another. Both requests complete with `stop_reason: \"end_turn\"`. The system prompt defines the role and the tone, and no policy text is sent with any request. Which change addresses the cause of the inconsistent answers?"
+        answers:
+          - { value: "Add an XML answer template to the system prompt so that every answer has the same sections", correct: false }
+          - { value: "Run each question three times and return the answer that at least two of the runs agree on", correct: false }
+          - { value: "Put the relevant policy entries in the request and instruct Claude to answer from these entries", correct: true }
+          - { value: "Split the task in two chained prompts, one that drafts the answer and one that shortens it", correct: false }
+        explanation: >-
+          The model has no policy text, so each answer comes from general knowledge and varies; retrieval that grounds the
+          response in a fixed information set is the documented way to get consistent content. A template fixes the layout
+          and not the facts, a majority vote can pick an invented number that two runs happen to share, and chained prompts
+          only reshape an answer that has no source.
+        documentation: "https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/increase-consistency"
+      - id: "D4O2-09"
+        type: "single"
+        question: |
+          A refund agent stops without a final message to the customer. The loop adds a text block after every tool result. The trace of the last step:
+          ```
+          user:     [tool_result toolu_07 "refund approved: 42.00"],
+                    [text "Here is the tool result."]
+          response: stop_reason "end_turn", content: [],
+                    usage.output_tokens: 3
+          ```
+          Which change addresses the cause?
+        answers:
+          - { value: "Send the same messages again without a change until the response holds a text block", correct: false }
+          - { value: "Raise `max_tokens` so that the response has room for more than three output tokens", correct: false }
+          - { value: "Mark the tool result with `is_error` set to true so that Claude calls the refund tool again", correct: false }
+          - { value: "Send only the `tool_result` block in that user message and remove the extra text block", correct: true }
+        explanation: >-
+          An empty response with `end_turn` after tool results is a known effect of text added right after `tool_result`
+          blocks: the history shows user text after every tool result, and Claude follows that pattern and ends its turn.
+          The fault is in the integration layer, so the message structure must change. An unchanged resend gives the same
+          result, `end_turn` is not a truncation (that would be `max_tokens`), and a false error flag risks a second refund.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons#end-turn"
+      - id: "D4O2-10"
+        type: "single"
+        question: "A research feature gives Claude the web search server tool. Some answers shown to users end with \"Let me check one more source.\" and no conclusion. In these cases the response has `stop_reason: \"pause_turn\"` and its last content block is a `server_tool_use` block. The application treats every response without client tool calls as final. Which change addresses the cause?"
+        answers:
+          - { value: "Append the response content unchanged as an assistant message and send the request again", correct: true }
+          - { value: "Add a new user message with the text \"Please continue\" after the response and send the request again", correct: false }
+          - { value: "Run the pending search in the application and return its result to Claude in a `tool_result` block", correct: false }
+          - { value: "Remove the trailing `server_tool_use` block from the content and show the remaining text as final", correct: false }
+        explanation: >-
+          `pause_turn` means that the server-side loop for server tools reached its iteration limit, so the turn is not
+          finished: the application must send the assistant content back unchanged, with the same tools and no user message
+          after it, and the API continues the turn. A new user message ends the paused turn instead of resuming it, a server
+          tool is run by the API and takes no client `tool_result`, and a response with its last block removed is still an
+          unfinished turn with no conclusion.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons#pause-turn"

@@ -73,13 +73,55 @@ a part. It stops with an error when the next tag would pass that limit.
 | `app:db:backup [--pre-start]` | Copy the database (`VACUUM INTO`), check the copy, export the fixes (not with `--pre-start`). |
 | `app:checks:validate` | Validate the answer check files. Exit code 1 on a problem. No check file ships, so it reports "No answer check files." See [Doc links and answer checks](answer-checks.md). |
 
+## Certifications in the code
+
+- `App\Enum\Certification` holds each certification: its code, its names, the exam length, the minutes, the pass
+  mark, the estimated pass line, its public pack and its roadmap file.
+- `App\Enum\ExamTopic` holds the domains of all certifications with their weights. `ExamTopic::of()` gives the
+  domains of one certification.
+- The user selects a certification in the header (`POST /certification`). `User` stores it. A new account has
+  `User::DEFAULT_CERTIFICATION`.
+- An attempt stores its certification. A question has no certification column: its domain gives it.
+- A new run and every list, statistic and roadmap take the certification of the signed-in user. A page of a stored
+  attempt takes the certification of the attempt. No code takes it from the request.
+- Each form that starts a run or marks a roadmap step posts a hidden `certification` field. It is a stale-tab
+  check only (`App\Support\CertificationField`): a form of another certification is refused and writes nothing.
+  The one exception is the retry form of an attempt page (`templates/attempts/show.html.twig`). It posts no such
+  field: `AttemptController::retry()` compares the certification of the attempt with the certification of the user.
+- `tests/CodeStyle/CertificationScopeTest.php` fails when a source file outside `src/Enum` and `src/Migrations`
+  names a `Certification` case or calls `ExamTopic::cases()`.
+
+The migration `Version20261211100000` adds the `certification` column to `app_user` and `attempt` (default
+`ccar-f`, so every stored attempt is a CCAR-F attempt) and the table `roadmap_tick`.
+
+> **Warning:** the `down` step of this migration deletes data. It deletes the attempts, questions, fixes, answer
+> checks and import records of CCDV-F, and all roadmap marks. The older code cannot read them. It also deletes the
+> import record of the private packs, so that the next import reads these packs again.
+
+### Add a certification
+
+1. Add a case to `App\Enum\Certification` and an arm to each of its `match` expressions.
+2. Add its domains to `App\Enum\ExamTopic`, with values that are unique over all certifications. Add the arms of
+   `label()`, `weight()` and `certification()`. The weights of one certification add up to 100.
+3. Add its public pack to `App\Enum\Pack` and its bank to `App\Enum\Bank`, with their `match` arms.
+4. Add its file names to `SourceTopicMap::FILE_TOPICS`. A file name is unique over all certifications.
+5. Add the pack folder `banks/<pack>/` with `SOURCE`, `LICENSE`, `README.md` and one YAML file per domain.
+6. Add the roadmap file `roadmaps/<code>.yml` (see [roadmaps/README.md](../roadmaps/README.md)). Add each new link
+   host to `App\Roadmap\RoadmapRules::LINK_HOSTS`.
+7. Run `make qa`. PHPStan names each `match` without the new case. `CertificationTest`, `CommittedBankTest` and
+   `CommittedRoadmapTest` check the new data.
+
+No migration is needed: the columns store the code as text. The `down` step of `Version20261211100000` already
+deletes the rows of every certification but CCAR-F.
+
 ## Project layout
 
 | Path | Contents |
 |---|---|
 | `src/`, `templates/`, `assets/`, `public/`, `config/` | The Symfony app. |
-| `banks/claude-architect/` | The public question pack, with its LICENSE, SOURCE and README file. |
-| `banks/doc-links.json` | The doc link map of the public pack (empty). See [Doc links and answer checks](answer-checks.md). |
+| `banks/claude-architect/`, `banks/claude-developer/` | The public question packs (CCAR-F and CCDV-F), each with its LICENSE, SOURCE and README file. |
+| `banks/doc-links.json` | The doc link map of the public packs (empty). See [Doc links and answer checks](answer-checks.md). |
+| `roadmaps/` | One roadmap file per certification (`<code>.yml`) and the README file with the format. |
 | `banks-private/` | Private packs (git-ignored, optional), with their own doc link map and answer checks. See [Private packs](question-banks.md#private-packs). |
 | `tests/` | The phpunit tests. |
 | `deploy/templates/` | The units, the Caddyfile and the cron, with site placeholders. |

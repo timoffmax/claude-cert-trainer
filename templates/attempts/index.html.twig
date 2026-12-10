@@ -7,8 +7,11 @@
 {% block body %}
     <h1>Attempts</h1>
 
+    {#- Only the attempts of the selected certification; the header's switch shows the others. -#}
+    <p class="attempts-certification hint">{{ certification.label }} ({{ certification.code }})</p>
+
     {% if attempts is empty %}
-        <p class="placeholder">No attempts yet. <a class="tap-link" href="{{ path('app_quiz_new') }}">Start a quiz</a>.</p>
+        <p class="placeholder">No attempts of this certification yet. <a class="tap-link" href="{{ path('app_quiz_new') }}">Start a quiz</a>.</p>
     {% else %}
         {#- Phones: one card per attempt (stack-table). -#}
         <div class="sm:overflow-x-auto sm:rounded-2xl sm:border sm:border-line sm:bg-surface">

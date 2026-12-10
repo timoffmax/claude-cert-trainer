@@ -4,6 +4,10 @@ This page shows how to log in, create accounts and manage the shared fixes. A fi
 question with a wrong bank answer. Each account has its own quizzes, statistics, weak questions and unseen questions.
 All accounts share the questions and the fixes.
 
+Each account also stores its selected certification and its roadmap marks. A new account starts with
+"Architect - Foundations" (CCAR-F). To change it, see
+[Select a certification](user-guide.md#select-a-certification).
+
 ## First login
 
 The migrations create the account `admin` with the password `change-me-now`

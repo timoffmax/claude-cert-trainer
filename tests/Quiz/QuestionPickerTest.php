@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace App\Tests\Quiz;
 
 use App\Enum\Bank;
+use App\Enum\Certification;
 use App\Enum\ExamTopic;
-use App\Quiz\ExamRules;
 use App\Quiz\PickCandidate;
 use App\Quiz\PickedQuestion;
 use App\Quiz\PickRequest;
@@ -18,7 +18,9 @@ final class QuestionPickerTest extends TestCase
 {
     private const int SEED = 42;
 
-    private const int EXAM_LENGTH = ExamRules::TIMED_EXAM_LENGTH;
+    private const int EXAM_LENGTH = 60;
+
+    private const int DEVELOPER_EXAM_LENGTH = 70;
 
     private const array SEEDS = [1, 2, 3, 4, 5, 6, 7, 8];
 
@@ -57,11 +59,60 @@ final class QuestionPickerTest extends TestCase
     #[DataProvider('weightedLengths')]
     public function testDomainQuotasAreTheWeightSharesRoundedByLargestRemainder(int $length, array $expected): void
     {
-        $quotas = $this->picker->domainQuotas($length);
+        $quotas = $this->picker->domainQuotas($length, Certification::ClaudeArchitect);
 
         self::assertSame(array_keys(self::FIRST_IDS), array_keys($quotas));
         self::assertSame($expected, array_values($quotas));
         self::assertSame($length, array_sum($quotas));
+    }
+
+    /**
+     * @return iterable<string, array{int, list<int>}>
+     */
+    public static function developerLengths(): iterable
+    {
+        yield 'the exam length' => [self::DEVELOPER_EXAM_LENGTH, [12, 14, 6, 7, 8, 10, 6, 7]];
+        yield '40 questions' => [40, [7, 8, 3, 4, 5, 6, 3, 4]];
+        yield '10 questions' => [10, [2, 2, 1, 1, 1, 1, 1, 1]];
+        yield '1 question' => [1, [0, 1, 0, 0, 0, 0, 0, 0]];
+    }
+
+    /**
+     * @param list<int> $expected
+     */
+    #[DataProvider('developerLengths')]
+    public function testDomainQuotasFollowTheWeightsOfTheDeveloperExam(int $length, array $expected): void
+    {
+        $quotas = $this->picker->domainQuotas($length, Certification::ClaudeDeveloper);
+
+        self::assertSame(array_column(ExamTopic::of(Certification::ClaudeDeveloper), 'value'), array_keys($quotas));
+        self::assertSame($expected, array_values($quotas));
+        self::assertSame($length, array_sum($quotas));
+    }
+
+    public function testWeightedPickOfTheDeveloperExamTakesTheQuotaOfEachOfItsDomains(): void
+    {
+        $candidates = [];
+        $firstId = 1;
+
+        foreach (ExamTopic::of(Certification::ClaudeDeveloper) as $topic) {
+            array_push($candidates, ...$this->candidates($firstId, 20, $topic));
+            $firstId += 1000;
+        }
+
+        $quotas = $this->picker->domainQuotas(self::DEVELOPER_EXAM_LENGTH, Certification::ClaudeDeveloper);
+
+        foreach (self::SEEDS as $seed) {
+            $picked = $this->picker->pick(new PickRequest(Certification::ClaudeDeveloper, $candidates, self::DEVELOPER_EXAM_LENGTH, isWeighted: true, prefersUnseen: false, seenQuestionIds: [], seed: $seed));
+            $counts = array_fill_keys(array_keys($quotas), 0);
+            $topics = array_column($candidates, 'examTopic', 'questionId');
+
+            foreach ($picked as $pick) {
+                ++$counts[$topics[$pick->questionId]->value];
+            }
+
+            self::assertSame($quotas, $counts);
+        }
     }
 
     /**
@@ -73,7 +124,7 @@ final class QuestionPickerTest extends TestCase
         $candidates = $this->domainPool([100, 100, 100, 100, 100]);
 
         foreach (self::SEEDS as $seed) {
-            $picked = $this->picker->pick(new PickRequest($candidates, $length, isWeighted: true, prefersUnseen: false, seenQuestionIds: [], seed: $seed));
+            $picked = $this->picker->pick(new PickRequest(Certification::ClaudeArchitect, $candidates, $length, isWeighted: true, prefersUnseen: false, seenQuestionIds: [], seed: $seed));
 
             self::assertCount($length, array_unique($this->ids($picked)));
             self::assertSame($expected, $this->countsPerDomain($picked, $candidates));
@@ -85,7 +136,7 @@ final class QuestionPickerTest extends TestCase
         $candidates = $this->domainPool([30, 3, 30, 30, 30]);
 
         foreach (self::SEEDS as $seed) {
-            $picked = $this->picker->pick(new PickRequest($candidates, self::EXAM_LENGTH, isWeighted: true, prefersUnseen: false, seenQuestionIds: [], seed: $seed));
+            $picked = $this->picker->pick(new PickRequest(Certification::ClaudeArchitect, $candidates, self::EXAM_LENGTH, isWeighted: true, prefersUnseen: false, seenQuestionIds: [], seed: $seed));
             [$agentic, $tools, $claudeCode, $prompt, $context] = $this->countsPerDomain($picked, $candidates);
 
             self::assertCount(self::EXAM_LENGTH, array_unique($this->ids($picked)));
@@ -101,7 +152,7 @@ final class QuestionPickerTest extends TestCase
     {
         $candidates = $this->domainPool([40, 40, 40, 40, 0]);
 
-        $picked = $this->picker->pick(new PickRequest($candidates, self::EXAM_LENGTH, isWeighted: true, prefersUnseen: false, seenQuestionIds: [], seed: self::SEED));
+        $picked = $this->picker->pick(new PickRequest(Certification::ClaudeArchitect, $candidates, self::EXAM_LENGTH, isWeighted: true, prefersUnseen: false, seenQuestionIds: [], seed: self::SEED));
         [$agentic, $tools, $claudeCode, $prompt, $context] = $this->countsPerDomain($picked, $candidates);
 
         self::assertCount(self::EXAM_LENGTH, array_unique($this->ids($picked)));
@@ -116,7 +167,7 @@ final class QuestionPickerTest extends TestCase
     {
         $candidates = $this->domainPool([2, 2, 2, 2, 2]);
 
-        $picked = $this->picker->pick(new PickRequest($candidates, self::EXAM_LENGTH, isWeighted: true, prefersUnseen: false, seenQuestionIds: [], seed: self::SEED));
+        $picked = $this->picker->pick(new PickRequest(Certification::ClaudeArchitect, $candidates, self::EXAM_LENGTH, isWeighted: true, prefersUnseen: false, seenQuestionIds: [], seed: self::SEED));
 
         $ids = $this->ids($picked);
         sort($ids);
@@ -131,7 +182,7 @@ final class QuestionPickerTest extends TestCase
         $seen = [...$seenAgentic, ...$seenContext];
 
         foreach (self::SEEDS as $seed) {
-            $picked = $this->picker->pick(new PickRequest($candidates, self::EXAM_LENGTH, isWeighted: true, prefersUnseen: true, seenQuestionIds: $seen, seed: $seed));
+            $picked = $this->picker->pick(new PickRequest(Certification::ClaudeArchitect, $candidates, self::EXAM_LENGTH, isWeighted: true, prefersUnseen: true, seenQuestionIds: $seen, seed: $seed));
             $ids = $this->ids($picked);
 
             self::assertSame([], array_intersect($seen, $ids));
@@ -148,7 +199,7 @@ final class QuestionPickerTest extends TestCase
         $unseenTools = range(1026, 1030);
 
         foreach (self::SEEDS as $seed) {
-            $picked = $this->picker->pick(new PickRequest($candidates, self::EXAM_LENGTH, isWeighted: true, prefersUnseen: true, seenQuestionIds: $seenTools, seed: $seed));
+            $picked = $this->picker->pick(new PickRequest(Certification::ClaudeArchitect, $candidates, self::EXAM_LENGTH, isWeighted: true, prefersUnseen: true, seenQuestionIds: $seenTools, seed: $seed));
             $ids = $this->ids($picked);
 
             self::assertSame([], array_diff($unseenTools, $ids));
@@ -163,7 +214,7 @@ final class QuestionPickerTest extends TestCase
         $seenClaudeCode = range(2013, 2030);
 
         foreach (self::SEEDS as $seed) {
-            $picked = $this->picker->pick(new PickRequest($candidates, self::EXAM_LENGTH, isWeighted: true, prefersUnseen: true, seenQuestionIds: $seenClaudeCode, seed: $seed));
+            $picked = $this->picker->pick(new PickRequest(Certification::ClaudeArchitect, $candidates, self::EXAM_LENGTH, isWeighted: true, prefersUnseen: true, seenQuestionIds: $seenClaudeCode, seed: $seed));
             $ids = $this->ids($picked);
             [, $tools, $claudeCode] = $this->countsPerDomain($picked, $candidates);
 
@@ -179,9 +230,9 @@ final class QuestionPickerTest extends TestCase
         $candidates = $this->domainPool([30, 3, 30, 30, 30]);
         $seen = [3, 1001, 2005];
 
-        $first = $this->picker->pick(new PickRequest($candidates, self::EXAM_LENGTH, isWeighted: true, prefersUnseen: true, seenQuestionIds: $seen, seed: self::SEED));
-        $again = $this->picker->pick(new PickRequest(array_reverse($candidates), self::EXAM_LENGTH, isWeighted: true, prefersUnseen: true, seenQuestionIds: $seen, seed: self::SEED));
-        $other = $this->picker->pick(new PickRequest($candidates, self::EXAM_LENGTH, isWeighted: true, prefersUnseen: true, seenQuestionIds: $seen, seed: self::SEED + 1));
+        $first = $this->picker->pick(new PickRequest(Certification::ClaudeArchitect, $candidates, self::EXAM_LENGTH, isWeighted: true, prefersUnseen: true, seenQuestionIds: $seen, seed: self::SEED));
+        $again = $this->picker->pick(new PickRequest(Certification::ClaudeArchitect, array_reverse($candidates), self::EXAM_LENGTH, isWeighted: true, prefersUnseen: true, seenQuestionIds: $seen, seed: self::SEED));
+        $other = $this->picker->pick(new PickRequest(Certification::ClaudeArchitect, $candidates, self::EXAM_LENGTH, isWeighted: true, prefersUnseen: true, seenQuestionIds: $seen, seed: self::SEED + 1));
 
         self::assertEquals($first, $again);
         self::assertNotEquals($first, $other);
@@ -191,11 +242,11 @@ final class QuestionPickerTest extends TestCase
     {
         $candidates = $this->domainPool([30, 30, 0, 0, 0]);
         $seenTools = range(1001, 1030);
-        $toolsQuota = $this->picker->domainQuotas(30)[ExamTopic::ToolDesignMcp->value];
+        $toolsQuota = $this->picker->domainQuotas(30, Certification::ClaudeArchitect)[ExamTopic::ToolDesignMcp->value];
 
         foreach (self::SEEDS as $seed) {
-            $plain = $this->picker->pick(new PickRequest($candidates, 30, isWeighted: false, prefersUnseen: true, seenQuestionIds: $seenTools, seed: $seed));
-            $weighted = $this->picker->pick(new PickRequest($candidates, 30, isWeighted: true, prefersUnseen: true, seenQuestionIds: $seenTools, seed: $seed));
+            $plain = $this->picker->pick(new PickRequest(Certification::ClaudeArchitect, $candidates, 30, isWeighted: false, prefersUnseen: true, seenQuestionIds: $seenTools, seed: $seed));
+            $weighted = $this->picker->pick(new PickRequest(Certification::ClaudeArchitect, $candidates, 30, isWeighted: true, prefersUnseen: true, seenQuestionIds: $seenTools, seed: $seed));
             $plainIds = $this->ids($plain);
             sort($plainIds);
 
@@ -209,7 +260,7 @@ final class QuestionPickerTest extends TestCase
     {
         $candidates = [...$this->candidates(2001, 4, ExamTopic::ClaudeCode), ...$this->candidates(4001, 50, ExamTopic::ContextManagement)];
 
-        $picked = $this->picker->pick(new PickRequest($candidates, 40, isWeighted: false, prefersUnseen: false, seenQuestionIds: [], seed: self::SEED));
+        $picked = $this->picker->pick(new PickRequest(Certification::ClaudeArchitect, $candidates, 40, isWeighted: false, prefersUnseen: false, seenQuestionIds: [], seed: self::SEED));
         [$agentic, $tools, $claudeCode, $prompt, $context] = $this->countsPerDomain($picked, $candidates);
 
         self::assertCount(40, array_unique($this->ids($picked)));
@@ -222,9 +273,9 @@ final class QuestionPickerTest extends TestCase
     {
         $candidates = $this->candidates(1, 200);
 
-        $first = $this->picker->pick(new PickRequest($candidates, 20, isWeighted: false, prefersUnseen: false, seenQuestionIds: [], seed: self::SEED));
-        $again = $this->picker->pick(new PickRequest(array_reverse($candidates), 20, isWeighted: false, prefersUnseen: false, seenQuestionIds: [], seed: self::SEED));
-        $other = $this->picker->pick(new PickRequest($candidates, 20, isWeighted: false, prefersUnseen: false, seenQuestionIds: [], seed: self::SEED + 1));
+        $first = $this->picker->pick(new PickRequest(Certification::ClaudeArchitect, $candidates, 20, isWeighted: false, prefersUnseen: false, seenQuestionIds: [], seed: self::SEED));
+        $again = $this->picker->pick(new PickRequest(Certification::ClaudeArchitect, array_reverse($candidates), 20, isWeighted: false, prefersUnseen: false, seenQuestionIds: [], seed: self::SEED));
+        $other = $this->picker->pick(new PickRequest(Certification::ClaudeArchitect, $candidates, 20, isWeighted: false, prefersUnseen: false, seenQuestionIds: [], seed: self::SEED + 1));
 
         self::assertEquals($first, $again);
         self::assertNotEquals($first, $other);
@@ -234,7 +285,7 @@ final class QuestionPickerTest extends TestCase
     {
         $candidates = $this->candidates(1, 7);
 
-        $picked = $this->picker->pick(new PickRequest($candidates, 10, isWeighted: false, prefersUnseen: false, seenQuestionIds: [], seed: self::SEED));
+        $picked = $this->picker->pick(new PickRequest(Certification::ClaudeArchitect, $candidates, 10, isWeighted: false, prefersUnseen: false, seenQuestionIds: [], seed: self::SEED));
 
         $ids = $this->ids($picked);
         sort($ids);
@@ -249,7 +300,7 @@ final class QuestionPickerTest extends TestCase
             new PickCandidate(3, 'key-3', Bank::Private, ExamTopic::ToolDesignMcp, 'what is a hook?', ['r-a', 'r-b'], shuffleAnswers: true),
         ];
 
-        $picked = $this->picker->pick(new PickRequest($candidates, 10, isWeighted: false, prefersUnseen: false, seenQuestionIds: [], seed: self::SEED));
+        $picked = $this->picker->pick(new PickRequest(Certification::ClaudeArchitect, $candidates, 10, isWeighted: false, prefersUnseen: false, seenQuestionIds: [], seed: self::SEED));
 
         $ids = $this->ids($picked);
         sort($ids);
@@ -266,8 +317,8 @@ final class QuestionPickerTest extends TestCase
             new PickCandidate(5, 'key-5', Bank::Private, ExamTopic::ClaudeCode, 'what is a skill?', ['x-a', 'x-b'], shuffleAnswers: true),
         ];
 
-        $picked = $this->picker->pick(new PickRequest($candidates, 20, isWeighted: false, prefersUnseen: false, seenQuestionIds: [], seed: self::SEED));
-        $reversed = $this->picker->pick(new PickRequest(array_reverse($candidates), 20, isWeighted: false, prefersUnseen: false, seenQuestionIds: [], seed: self::SEED));
+        $picked = $this->picker->pick(new PickRequest(Certification::ClaudeArchitect, $candidates, 20, isWeighted: false, prefersUnseen: false, seenQuestionIds: [], seed: self::SEED));
+        $reversed = $this->picker->pick(new PickRequest(Certification::ClaudeArchitect, array_reverse($candidates), 20, isWeighted: false, prefersUnseen: false, seenQuestionIds: [], seed: self::SEED));
 
         $ids = $this->ids($picked);
         sort($ids);
@@ -285,7 +336,7 @@ final class QuestionPickerTest extends TestCase
         $seenTools = range(1001, 1030);
 
         foreach (self::SEEDS as $seed) {
-            $picked = $this->picker->pick(new PickRequest($candidates, self::EXAM_LENGTH, isWeighted: true, prefersUnseen: true, seenQuestionIds: $seenTools, seed: $seed));
+            $picked = $this->picker->pick(new PickRequest(Certification::ClaudeArchitect, $candidates, self::EXAM_LENGTH, isWeighted: true, prefersUnseen: true, seenQuestionIds: $seenTools, seed: $seed));
             $ids = $this->ids($picked);
 
             self::assertSame([], array_intersect([5001, 5002], $ids));
@@ -300,7 +351,7 @@ final class QuestionPickerTest extends TestCase
             new PickCandidate(2, 'key-2', Bank::ClaudeArchitect, ExamTopic::ToolDesignMcp, 'same?', ['b'], shuffleAnswers: true),
         ];
 
-        $picked = $this->picker->pick(new PickRequest($candidates, 10, isWeighted: false, prefersUnseen: false, seenQuestionIds: [], seed: self::SEED));
+        $picked = $this->picker->pick(new PickRequest(Certification::ClaudeArchitect, $candidates, 10, isWeighted: false, prefersUnseen: false, seenQuestionIds: [], seed: self::SEED));
 
         self::assertCount(2, $picked);
     }
@@ -314,7 +365,7 @@ final class QuestionPickerTest extends TestCase
             new PickCandidate(4, 'private:b-pack:q2', Bank::Private, ExamTopic::ToolDesignMcp, 'other?', ['d'], shuffleAnswers: true),
         ];
 
-        $picked = $this->picker->pick(new PickRequest($candidates, 10, isWeighted: false, prefersUnseen: false, seenQuestionIds: [], seed: self::SEED));
+        $picked = $this->picker->pick(new PickRequest(Certification::ClaudeArchitect, $candidates, 10, isWeighted: false, prefersUnseen: false, seenQuestionIds: [], seed: self::SEED));
 
         $ids = $this->ids($picked);
         sort($ids);
@@ -328,7 +379,7 @@ final class QuestionPickerTest extends TestCase
             new PickCandidate(2, 'private:pack:q9', Bank::Private, ExamTopic::ToolDesignMcp, 'same?', ['b'], shuffleAnswers: true),
         ];
 
-        $picked = $this->picker->pick(new PickRequest($candidates, 10, isWeighted: false, prefersUnseen: false, seenQuestionIds: [], seed: self::SEED));
+        $picked = $this->picker->pick(new PickRequest(Certification::ClaudeArchitect, $candidates, 10, isWeighted: false, prefersUnseen: false, seenQuestionIds: [], seed: self::SEED));
 
         self::assertSame([2], $this->ids($picked));
     }
@@ -347,7 +398,7 @@ final class QuestionPickerTest extends TestCase
         $candidates[] = new PickCandidate(99, 'private:a:fresh', Bank::Private, ExamTopic::ToolDesignMcp, 'fresh?', ['c'], shuffleAnswers: true);
 
         foreach ([1, 2, 3, 4, 5] as $seed) {
-            $picked = $this->picker->pick(new PickRequest($candidates, 1, isWeighted: false, prefersUnseen: true, seenQuestionIds: $seen, seed: $seed));
+            $picked = $this->picker->pick(new PickRequest(Certification::ClaudeArchitect, $candidates, 1, isWeighted: false, prefersUnseen: true, seenQuestionIds: $seen, seed: $seed));
             self::assertSame([99], $this->ids($picked));
         }
     }
@@ -361,7 +412,7 @@ final class QuestionPickerTest extends TestCase
         ];
 
         foreach ([1, 2, 3, 4, 5] as $seed) {
-            $picked = $this->picker->pick(new PickRequest($candidates, 6, isWeighted: false, prefersUnseen: true, seenQuestionIds: [7], seed: $seed));
+            $picked = $this->picker->pick(new PickRequest(Certification::ClaudeArchitect, $candidates, 6, isWeighted: false, prefersUnseen: true, seenQuestionIds: [7], seed: $seed));
             self::assertContains(8, $this->ids($picked));
         }
     }
@@ -373,7 +424,7 @@ final class QuestionPickerTest extends TestCase
             new PickCandidate(2, 'private:a:q9', Bank::Private, ExamTopic::ToolDesignMcp, 'same?', ['b'], shuffleAnswers: true),
         ];
 
-        $picked = $this->picker->pick(new PickRequest($candidates, 10, isWeighted: false, prefersUnseen: false, seenQuestionIds: [], seed: self::SEED));
+        $picked = $this->picker->pick(new PickRequest(Certification::ClaudeArchitect, $candidates, 10, isWeighted: false, prefersUnseen: false, seenQuestionIds: [], seed: self::SEED));
 
         self::assertSame([2], $this->ids($picked));
     }
@@ -385,7 +436,7 @@ final class QuestionPickerTest extends TestCase
             new PickCandidate(2, 'private:a:007', Bank::Private, ExamTopic::ToolDesignMcp, 'same?', ['b'], shuffleAnswers: true),
         ];
 
-        $picked = $this->picker->pick(new PickRequest($candidates, 10, isWeighted: false, prefersUnseen: false, seenQuestionIds: [], seed: self::SEED));
+        $picked = $this->picker->pick(new PickRequest(Certification::ClaudeArchitect, $candidates, 10, isWeighted: false, prefersUnseen: false, seenQuestionIds: [], seed: self::SEED));
 
         self::assertSame([2], $this->ids($picked));
     }
@@ -395,7 +446,7 @@ final class QuestionPickerTest extends TestCase
         $candidates = $this->candidates(1, 30);
         $seen = range(1, 20);
 
-        $picked = $this->picker->pick(new PickRequest($candidates, 10, isWeighted: false, prefersUnseen: true, seenQuestionIds: $seen, seed: self::SEED));
+        $picked = $this->picker->pick(new PickRequest(Certification::ClaudeArchitect, $candidates, 10, isWeighted: false, prefersUnseen: true, seenQuestionIds: $seen, seed: self::SEED));
 
         $ids = $this->ids($picked);
         sort($ids);
@@ -407,7 +458,7 @@ final class QuestionPickerTest extends TestCase
         $candidates = $this->candidates(1, 30);
         $seen = range(1, 25);
 
-        $picked = $this->picker->pick(new PickRequest($candidates, 10, isWeighted: false, prefersUnseen: true, seenQuestionIds: $seen, seed: self::SEED));
+        $picked = $this->picker->pick(new PickRequest(Certification::ClaudeArchitect, $candidates, 10, isWeighted: false, prefersUnseen: true, seenQuestionIds: $seen, seed: self::SEED));
 
         $ids = $this->ids($picked);
         self::assertCount(10, $ids);
@@ -421,7 +472,7 @@ final class QuestionPickerTest extends TestCase
         $shuffledOnes = [];
 
         for ($seed = 1; $seed <= 5; ++$seed) {
-            $picked = $this->picker->pick(new PickRequest([$fixed, new PickCandidate(2, 'key-2', Bank::ClaudeArchitect, ExamTopic::ToolDesignMcp, 'free', $keys, shuffleAnswers: true)], 2, isWeighted: false, prefersUnseen: false, seenQuestionIds: [], seed: $seed));
+            $picked = $this->picker->pick(new PickRequest(Certification::ClaudeArchitect, [$fixed, new PickCandidate(2, 'key-2', Bank::ClaudeArchitect, ExamTopic::ToolDesignMcp, 'free', $keys, shuffleAnswers: true)], 2, isWeighted: false, prefersUnseen: false, seenQuestionIds: [], seed: $seed));
 
             foreach ($picked as $pick) {
                 if (1 === $pick->questionId) {
@@ -448,10 +499,11 @@ final class QuestionPickerTest extends TestCase
     private function domainPool(array $counts): array
     {
         $result = [];
-        $topics = ExamTopic::cases();
+        $index = 0;
 
-        foreach ($topics as $index => $topic) {
-            array_push($result, ...$this->candidates(self::FIRST_IDS[$topic->value], $counts[$index], $topic));
+        foreach (self::FIRST_IDS as $topicValue => $firstId) {
+            array_push($result, ...$this->candidates($firstId, $counts[$index], ExamTopic::from($topicValue)));
+            ++$index;
         }
 
         return $result;
@@ -487,7 +539,8 @@ final class QuestionPickerTest extends TestCase
         }
 
         foreach ($picked as $pick) {
-            ++$result[$topics[$pick->questionId]->value];
+            $topicValue = $topics[$pick->questionId]->value;
+            $result[$topicValue] = ($result[$topicValue] ?? 0) + 1;
         }
 
         return array_values($result);

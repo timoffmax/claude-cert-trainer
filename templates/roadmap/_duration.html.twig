@@ -1,0 +1,6 @@
+{#- A duration in minutes as "1 h 30 min", "2 h" or "45 min". Variable: minutes (a whole number above 0). -#}
+{%- set hours = minutes // 60 -%}
+{%- set rest = minutes % 60 -%}
+{%- if hours > 0 -%}{{ hours }} h{%- endif -%}
+{%- if hours > 0 and rest > 0 %} {% endif -%}
+{%- if rest > 0 -%}{{ rest }} min{%- endif -%}

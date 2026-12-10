@@ -1,13 +1,16 @@
 # Claude Architect questions
 
-Questions written for claude-cert-trainer for the exam "Claude Certified Architect - Foundations". The sources are
-the task statements of the public exam guide and the live Anthropic documentation. The questions are
+Questions written for claude-cert-trainer for the exam "Claude Certified Architect - Foundations" (CCAR-F). The
+sources are the task statements of the public exam guide and the live Anthropic documentation. The questions are
 GPL-3.0-or-later, like the project. Anthropic did not review them. They are no real exam items.
+
+The questions of the exam "Claude Certified Developer - Foundations" (CCDV-F) are in
+[banks/claude-developer/](../claude-developer/README.md).
 
 ## Files
 
 One YAML file per exam domain (`*.yml` or `*.yaml`). The file name gives the exam domain. An unknown file name stops
-the import. Use these names:
+the import, and a file of another certification's domain is left out and counted as invalid. Use these names:
 
 | File | Domain |
 |---|---|
@@ -17,7 +20,8 @@ the import. Use these names:
 | `prompt-engineering.yml` | 4. Prompt Engineering & Structured Output |
 | `context-management.yml` | 5. Context Management & Reliability |
 
-The list is `SourceTopicMap::FILE_TOPICS` in `src/Bank/SourceTopicMap.php`.
+The list is `SourceTopicMap::FILE_TOPICS` in `src/Bank/SourceTopicMap.php`. A file name is unique over all
+certifications.
 
 ## Format
 

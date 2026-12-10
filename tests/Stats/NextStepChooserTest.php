@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests\Stats;
 
+use App\Enum\Certification;
 use App\Enum\ExamTopic;
 use App\Enum\NextStepKind;
-use App\Quiz\ExamRules;
 use App\Stats\Accuracy;
 use App\Stats\DashboardSummary;
 use App\Stats\ExamScore;
@@ -14,6 +14,7 @@ use App\Stats\NextStepChooser;
 use App\Stats\ReadinessEstimator;
 use App\Stats\TopicReadiness;
 use DateTimeImmutable;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class NextStepChooserTest extends TestCase
@@ -24,7 +25,7 @@ final class NextStepChooserTest extends TestCase
 
     private const string OLD_EXAM = '2026-12-02 11:59:59';
 
-    private const int EXAM_LENGTH = ExamRules::TIMED_EXAM_LENGTH;
+    private const int EXAM_LENGTH = 60;
 
     /** 48 of 60 is 80%: above the pass line. */
     private const int PASSED_CORRECT = 48;
@@ -34,6 +35,9 @@ final class NextStepChooserTest extends TestCase
 
     /** 43 of 60 is 71%: one percent below the pass line. */
     private const int FAILED_CORRECT = 43;
+
+    /** With 100 questions the right answers are the percent. */
+    private const int PERCENT_EXAM_LENGTH = 100;
 
     private const int POOL = 500;
 
@@ -150,6 +154,30 @@ final class NextStepChooserTest extends TestCase
     }
 
     /**
+     * @return iterable<string, array{Certification}>
+     */
+    public static function everyCertification(): iterable
+    {
+        foreach (Certification::cases() as $certification) {
+            yield $certification->value => [$certification];
+        }
+    }
+
+    #[DataProvider('everyCertification')]
+    public function testTheLastExamIsComparedWithThePassLineOfTheCertificationOfTheSummary(Certification $certification): void
+    {
+        $passMark = $certification->passMarkPercent();
+        $ready = [$this->topic($certification->topics()[0], 10, 10)];
+        $seen = NextStepChooser::EXAM_MIN_SEEN;
+        $onTheLine = $this->summary(lastExamAt: self::RECENT_EXAM, seenCount: $seen, topics: $ready, lastExamCorrect: $passMark, examLength: self::PERCENT_EXAM_LENGTH, certification: $certification);
+        $below = $this->summary(lastExamAt: self::RECENT_EXAM, seenCount: $seen, topics: $ready, lastExamCorrect: $passMark - 1, examLength: self::PERCENT_EXAM_LENGTH, certification: $certification);
+
+        self::assertSame($certification, $onTheLine->certification);
+        self::assertSame([NextStepKind::TimedExam, 0], $this->choose($onTheLine));
+        self::assertSame([NextStepKind::Training, 0], $this->choose($below));
+    }
+
+    /**
      * @param list<TopicReadiness> $topics
      */
     private function summary(
@@ -161,21 +189,23 @@ final class NextStepChooserTest extends TestCase
         array $topics = [],
         int $lastExamCorrect = self::PASSED_CORRECT,
         int $poolCount = self::POOL,
+        int $examLength = self::EXAM_LENGTH,
+        Certification $certification = Certification::ClaudeArchitect,
     ): DashboardSummary {
         $lastExam = null;
 
         if (null !== $lastExamAt) {
-            $lastExam = new ExamScore(1, new DateTimeImmutable($lastExamAt), new Accuracy(self::EXAM_LENGTH, $lastExamCorrect));
+            $lastExam = new ExamScore(1, new DateTimeImmutable($lastExamAt), new Accuracy($examLength, $lastExamCorrect));
         }
 
-        return new DashboardSummary(new Accuracy($scored, $scored), new Accuracy($scored, $scored), $lastExam, $seenCount, $poolCount, $weakCount, $dueCount, $topics);
+        return new DashboardSummary($certification, new Accuracy($scored, $scored), new Accuracy($scored, $scored), $lastExam, $seenCount, $poolCount, $weakCount, $dueCount, $topics);
     }
 
     private function topic(ExamTopic $topic, int $total, int $correct): TopicReadiness
     {
         $latest = new Accuracy($total, $correct);
 
-        return new TopicReadiness($topic, $latest, 50, $total, new ReadinessEstimator()->stateOf($latest));
+        return new TopicReadiness($topic, $latest, 50, $total, new ReadinessEstimator()->stateOf($latest, $topic->certification()));
     }
 
     /**

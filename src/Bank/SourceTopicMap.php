@@ -15,13 +15,24 @@ final readonly class SourceTopicMap
 {
     private const string HASH_ALGORITHM = 'sha256';
 
-    /** Topic file names (without the extension) of the categories YAML and choices JSON formats. */
+    /**
+     * Topic file names (without the extension) of the categories YAML and choices JSON formats; a name is unique over
+     * all certifications, so the file name alone gives the domain and with it the certification.
+     */
     public const array FILE_TOPICS = [
         'agentic-architecture' => [ExamTopic::AgenticArchitecture, Relevance::Current],
         'tool-design-mcp' => [ExamTopic::ToolDesignMcp, Relevance::Current],
         'claude-code' => [ExamTopic::ClaudeCode, Relevance::Current],
         'prompt-engineering' => [ExamTopic::PromptEngineering, Relevance::Current],
         'context-management' => [ExamTopic::ContextManagement, Relevance::Current],
+        'dev-agents-workflows' => [ExamTopic::DevAgentsWorkflows, Relevance::Current],
+        'dev-applications-integration' => [ExamTopic::DevApplicationsIntegration, Relevance::Current],
+        'dev-claude-code' => [ExamTopic::DevClaudeCode, Relevance::Current],
+        'dev-eval-testing-debugging' => [ExamTopic::DevEvalTestingDebugging, Relevance::Current],
+        'dev-model-selection' => [ExamTopic::DevModelSelection, Relevance::Current],
+        'dev-prompt-context' => [ExamTopic::DevPromptContext, Relevance::Current],
+        'dev-security-safety' => [ExamTopic::DevSecuritySafety, Relevance::Current],
+        'dev-tools-mcp' => [ExamTopic::DevToolsMcp, Relevance::Current],
     ];
 
     /**

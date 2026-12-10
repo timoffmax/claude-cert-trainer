@@ -8,7 +8,8 @@
 // the presets, as after a 422 for 17), no-first-step (fresh, with no data-wizard-first-step), skip-picked (fresh, with
 // the "skip doubted questions" box ticked, which is not the default of training), timed-error (fresh, with the timed
 // exam's error below the form, as after a 422), topic (fresh, with the domain "agentic_architecture" ticked, as the
-// "?topic=" link renders it), topics-error (fresh, with a server error in the domains of step 2) or none (a page
+// "?topic=" link renders it), topics-error (fresh, with a server error in the domains of step 2), other-exam (fresh,
+// for an exam of 70 questions with three domains: the long default and the longest preset are 70) or none (a page
 // without a wizard form). The form's data-wizard-first-step is the step the server names: 3 for last, picked,
 // length-error and topic, 2 for topics-error, none for no-first-step, else 1.
 // STEPS: a comma-separated list, maybe empty: next / back (a click), goto-N (a click on a summary "Change" link),
@@ -147,7 +148,10 @@ class Element {
 }
 
 const el = (tagName, attributes = {}, children = []) => new Element(tagName, attributes, children);
-const isFresh = ['fresh', 'last', 'picked', 'length-error', 'no-first-step', 'timed-error', 'skip-picked', 'topic', 'topics-error'].includes(page);
+const isFresh = ['fresh', 'last', 'picked', 'length-error', 'no-first-step', 'timed-error', 'skip-picked', 'topic', 'topics-error', 'other-exam'].includes(page);
+// The server renders another exam: its own length as the long default and the longest preset, and its own domains.
+const isOtherExam = ('other-exam' === page);
+const EXAM_LENGTH = isOtherExam ? '70' : '60';
 // The server renders the domain "agentic_architecture" ticked, as the "?topic=" link does.
 const isTopicTicked = ('topic' === page);
 // The server renders the "skip doubted questions" box ticked for a training setup: not the default of its mode.
@@ -156,7 +160,7 @@ const FIRST_STEPS = { last: '3', picked: '3', 'length-error': '3', 'no-first-ste
 const firstStep = (page in FIRST_STEPS) ? FIRST_STEPS[page] : '1';
 const isLengthError = ('length-error' === page);
 const LENGTH_ERROR = 'Choose one of the offered lengths.';
-const LENGTH_PRESETS = ['5', '10', '20', '40', '60'];
+const LENGTH_PRESETS = ['5', '10', '20', '40', EXAM_LENGTH];
 // The preset the server checks: the posted one, none after a refused length, else the default of the fresh setup.
 const SERVER_LENGTHS = { picked: '20', 'length-error': null, empty: '10', 'server-error': '10' };
 const serverLength = (page in SERVER_LENGTHS) ? SERVER_LENGTHS[page] : '10';
@@ -195,11 +199,12 @@ const form = el('form', { 'data-wizard': '', ...((null === firstStep) ? {} : { '
             ...serverError('topics-error', 'topics-error'),
             topicBox('agentic_architecture', 'Agentic Architecture & Orchestration', isTopicTicked),
             topicBox('tool_design_mcp', 'Tool Design & MCP Integration', false),
+            ...(isOtherExam ? [topicBox('dev_tools_mcp', 'Tools and MCP', false)] : []),
         ]),
     ]),
     step(3, {}, [
         ...serverError('setup-error'),
-        el('fieldset', { 'data-wizard-required': LENGTH_ERROR, 'data-wizard-length': '', 'data-length-picked': String(isLengthPicked), 'data-default-length': '10', 'data-long-default-length': '60' }, [
+        el('fieldset', { 'data-wizard-required': LENGTH_ERROR, 'data-wizard-length': '', 'data-length-picked': String(isLengthPicked), 'data-default-length': '10', 'data-long-default-length': EXAM_LENGTH }, [
             ...(isLengthError ? [el('p', { id: 'length-error', 'data-wizard-server-error': '' })] : []),
             groupError(),
             ...LENGTH_PRESETS.map(lengthPreset),

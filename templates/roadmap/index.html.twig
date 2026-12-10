@@ -1,0 +1,52 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Roadmap{% endblock %}
+
+{% block width %}max-w-5xl{% endblock %}
+
+{% block body %}
+    {% set required_count = roadmap.requiredCount %}
+    {% set required_done = progress.requiredDoneCount(roadmap) %}
+    <h1>Roadmap</h1>
+
+    <p class="roadmap-exam hint">
+        The study path to {{ certification.examName }} ({{ certification.code }}). The timed exam of this app asks
+        {{ certification.examLength }} questions in {{ certification.examMinutes }} minutes; the real exam passes at
+        {{ certification.passScore }} of {{ certification.scoreScale }} on a scaled score.
+    </p>
+
+    <p class="roadmap-notice alert alert-notice">
+        The courses and the exam guide are Anthropic's own material on Anthropic's sites; every link leaves this app
+        and opens in a new tab. This app is unofficial: it is not affiliated with or endorsed by Anthropic. Items
+        marked "Partner" and the exam itself need an account of a Claude Partner Network organisation.
+    </p>
+
+    <p class="roadmap-progress font-semibold">
+        <span class="roadmap-progress-steps">{{ required_done }} of {{ required_count }} steps done</span>,
+        <span class="roadmap-progress-domains">{{ ready_count }} of {{ topics|length }} domains ready</span>.
+        <span class="font-normal text-muted">The optional stages do not count.</span>
+    </p>
+
+    <ol class="roadmap-stages m-0 list-none p-0">
+        {% for stage in roadmap.stages %}
+            <li class="roadmap-stage card" id="stage-{{ stage.key }}">
+                <h2>{{ loop.index }}. {{ stage.title }}{% if stage.isOptional %} <span class="stage-optional text-sm font-normal text-muted">(optional)</span>{% endif %}</h2>
+                {% if stage.isPractice %}
+                    <p class="stage-progress hint">{{ ready_count }} of {{ topics|length }} domains ready</p>
+                    {% include 'roadmap/_practice.html.twig' with {topics: topics, practice_length: practice_length, open_attempt: open_attempt, now: now} only %}
+                {% else %}
+                    <p class="stage-progress hint">
+                        <span class="stage-done">{{ progress.doneCount(stage) }} of {{ stage.items|length }} done</span>
+                        {%- if stage.totalMinutes > 0 %} · <span class="stage-minutes">{% include 'roadmap/_duration.html.twig' with {minutes: stage.totalMinutes} only %} in total</span>{% endif %}
+                        {%- if stage.totalMinutes > 0 and stage.untimedCount > 0 %} <span class="stage-untimed">({{ stage.untimedCount }} without a stated duration)</span>{% endif %}
+                    </p>
+                    <ul class="roadmap-items m-0 list-none p-0">
+                        {% for item in stage.items %}
+                            {% include 'roadmap/_item.html.twig' with {item: item, is_done: progress.isDone(item.key), certification: certification} only %}
+                        {% endfor %}
+                    </ul>
+                {% endif %}
+            </li>
+        {% endfor %}
+    </ol>
+{% endblock %}

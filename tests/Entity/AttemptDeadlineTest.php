@@ -8,6 +8,7 @@ use App\Entity\Attempt;
 use App\Entity\User;
 use App\Enum\AttemptMode;
 use App\Enum\AttemptStatus;
+use App\Enum\Certification;
 use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -62,7 +63,7 @@ final class AttemptDeadlineTest extends TestCase
     public function testUntimedAttemptHasNoTimeAllowed(): void
     {
         $clock = new MockClock(self::STARTED_AT);
-        $attempt = new Attempt($this->user(), AttemptMode::Exam, [1], 1, $clock->now(), null);
+        $attempt = new Attempt($this->user(), AttemptMode::Exam, Certification::ClaudeArchitect, [1], 1, $clock->now(), null);
 
         self::assertNull($attempt->secondsAllowed());
     }
@@ -70,7 +71,7 @@ final class AttemptDeadlineTest extends TestCase
     public function testUntimedAttemptNeverExpires(): void
     {
         $clock = new MockClock(self::STARTED_AT);
-        $attempt = new Attempt($this->user(), AttemptMode::Exam, [1], 1, $clock->now(), null);
+        $attempt = new Attempt($this->user(), AttemptMode::Exam, Certification::ClaudeArchitect, [1], 1, $clock->now(), null);
         $clock->modify('+10 years');
 
         self::assertFalse($attempt->isExpiredAt($clock->now()));
@@ -93,6 +94,7 @@ final class AttemptDeadlineTest extends TestCase
         return new Attempt(
             $this->user(),
             AttemptMode::TimedExam,
+            Certification::ClaudeArchitect,
             [1, 2],
             1,
             new DateTimeImmutable(self::STARTED_AT),

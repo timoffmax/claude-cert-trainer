@@ -6,6 +6,7 @@ namespace App\Stats;
 
 use App\Entity\User;
 use App\Enum\Bank;
+use App\Enum\Certification;
 use App\Enum\ExamTopic;
 use App\Kernel;
 use App\Repository\StatsRepository;
@@ -50,21 +51,22 @@ final readonly class StatsBuilder
     }
 
     /**
-     * Builds the whole report of the user's attempts.
+     * Builds the whole report of the user's attempts of one certification.
      *
      * @param User $user
+     * @param Certification $certification
      *
      * @return StatsReport
      */
-    public function build(User $user): StatsReport
+    public function build(User $user, Certification $certification): StatsReport
     {
         $now = $this->utcNow();
         $weeks = $this->weekGrouper->recentWeeks($now, self::GRID_WEEKS);
-        $events = $this->statsRepository->answerEvents($user);
-        $topics = $this->topicStats($user, $now, $weeks, $events);
-        $examScores = $this->examScores($user);
-        $banks = $this->bankStats($user);
-        $answerKinds = $this->answerKindStats($user);
+        $events = $this->statsRepository->answerEvents($user, $certification);
+        $topics = $this->topicStats($user, $certification, $now, $weeks, $events);
+        $examScores = $this->examScores($user, $certification);
+        $banks = $this->bankStats($user, $certification);
+        $answerKinds = $this->answerKindStats($user, $certification);
         $overall = new Accuracy();
 
         foreach ($topics as $topicStats) {
@@ -75,34 +77,36 @@ final readonly class StatsBuilder
     }
 
     /**
-     * Returns every exam topic's stats from an answer history that is already read, for a page that needs no more of
-     * the report.
+     * Returns the stats of every exam topic of the certification from an answer history that is already read, for a
+     * page that needs no more of the report.
      *
      * @param User $user
+     * @param Certification $certification
      * @param list<AnswerEvent> $events
      *
      * @return list<TopicStats>
      */
-    public function topics(User $user, array $events): array
+    public function topics(User $user, Certification $certification, array $events): array
     {
         $now = $this->utcNow();
         $weeks = $this->weekGrouper->recentWeeks($now, self::GRID_WEEKS);
 
-        return $this->topicStats($user, $now, $weeks, $events);
+        return $this->topicStats($user, $certification, $now, $weeks, $events);
     }
 
     /**
      * Returns the closed timed exams' scores, oldest first.
      *
      * @param User $user
+     * @param Certification $certification
      *
      * @return list<ExamScore>
      */
-    public function examScores(User $user): array
+    public function examScores(User $user, Certification $certification): array
     {
         $result = [];
         $utc = new DateTimeZone(Kernel::TIME_ZONE);
-        $rows = $this->statsRepository->timedExamScores($user);
+        $rows = $this->statsRepository->timedExamScores($user, $certification);
 
         foreach ($rows as $row) {
             $finishedAt = new DateTimeImmutable($row['finished_at'], $utc);
@@ -130,21 +134,22 @@ final readonly class StatsBuilder
      * Returns every exam topic with its windows, its weekly cells, its coverage and its readiness estimate.
      *
      * @param User $user
+     * @param Certification $certification
      * @param DateTimeImmutable $now
      * @param list<string> $weeks
      * @param list<AnswerEvent> $events
      *
      * @return list<TopicStats>
      */
-    private function topicStats(User $user, DateTimeImmutable $now, array $weeks, array $events): array
+    private function topicStats(User $user, Certification $certification, DateTimeImmutable $now, array $weeks, array $events): array
     {
         $result = [];
         $recentSince = $this->minutesBefore($now, self::RECENT_DAYS);
         $previousSince = $this->minutesBefore($now, self::TREND_WINDOWS * self::RECENT_DAYS);
         $gridWeeks = array_fill_keys($weeks, value: true);
-        $totals = $this->statsRepository->topicMinuteTotals($user);
-        $coverage = $this->coverageByTopic($user);
-        $readiness = $this->readinessEstimator->estimate($events, $coverage);
+        $totals = $this->statsRepository->topicMinuteTotals($user, $certification);
+        $coverage = $this->coverageByTopic($user, $certification);
+        $readiness = $this->readinessEstimator->estimate($events, $coverage, $certification);
         $allTime = [];
         $recent = [];
         $previous = [];
@@ -170,7 +175,7 @@ final readonly class StatsBuilder
             }
         }
 
-        $examTopics = ExamTopic::cases();
+        $examTopics = ExamTopic::of($certification);
 
         foreach ($examTopics as $examTopic) {
             $topic = $examTopic->value;
@@ -209,13 +214,14 @@ final readonly class StatsBuilder
      * Returns the coverage rows keyed by topic.
      *
      * @param User $user
+     * @param Certification $certification
      *
      * @return array<string, array{topic: string, pool: int, seen: int}>
      */
-    private function coverageByTopic(User $user): array
+    private function coverageByTopic(User $user, Certification $certification): array
     {
         $result = [];
-        $rows = $this->statsRepository->topicCoverage($user);
+        $rows = $this->statsRepository->topicCoverage($user, $certification);
 
         foreach ($rows as $row) {
             $result[$row['topic']] = $row;
@@ -243,15 +249,16 @@ final readonly class StatsBuilder
      * Returns each bank with its total and its categories.
      *
      * @param User $user
+     * @param Certification $certification
      *
      * @return list<GroupStats>
      */
-    private function bankStats(User $user): array
+    private function bankStats(User $user, Certification $certification): array
     {
         $result = [];
         $categories = [];
         $bankTotals = [];
-        $rows = $this->statsRepository->bankCategoryTotals($user);
+        $rows = $this->statsRepository->bankCategoryTotals($user, $certification);
 
         foreach ($rows as $row) {
             $bank = $row['bank'];
@@ -273,13 +280,14 @@ final readonly class StatsBuilder
      * Returns the single-answer and the multi-answer totals, single first.
      *
      * @param User $user
+     * @param Certification $certification
      *
      * @return list<GroupStats>
      */
-    private function answerKindStats(User $user): array
+    private function answerKindStats(User $user, Certification $certification): array
     {
         $result = [];
-        $rows = $this->statsRepository->answerKindTotals($user);
+        $rows = $this->statsRepository->answerKindTotals($user, $certification);
 
         foreach ($rows as $row) {
             $label = match ($row['is_multi']) {

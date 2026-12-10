@@ -129,7 +129,7 @@ final class StatsControllerTest extends WebTestCase
         self::assertSame($labels, $crawler->filter('.stats-topics .topic-row th')->each(static fn (Crawler $cell): string => $cell->text()));
         self::assertSame($labels, $crawler->filter('.stats-coverage .coverage-row th')->each(static fn (Crawler $cell): string => $cell->text()));
         $titles = $crawler->filter('main section.card h2')->each(static fn (Crawler $title): string => $title->text());
-        self::assertSame(['Accuracy per domain', 'Domain by week', 'Timed exams', 'Per task statement', 'Single vs multiple answers', 'Coverage per domain'], $titles);
+        self::assertSame(['Accuracy per domain', 'Domain by week', 'Timed exams', 'Per category', 'Single vs multiple answers', 'Coverage per domain'], $titles);
     }
 
     public function testPerTaskStatementSectionGroupsTheCategoriesOfEachBank(): void
@@ -143,8 +143,8 @@ final class StatsControllerTest extends WebTestCase
 
         $crawler = $this->client->request('GET', '/stats');
 
-        self::assertSame('Per task statement', $crawler->filter('.stats-banks h2')->text());
-        self::assertSame('Open a bank to see its task statements (the categories of its questions).', $crawler->filter('.stats-banks .hint')->text());
+        self::assertSame('Per category', $crawler->filter('.stats-banks h2')->text());
+        self::assertSame('Open a bank to see its categories: the task statements or objectives of the exam guide.', $crawler->filter('.stats-banks .hint')->text());
         $banks = $crawler->filter('.stats-banks details.bank-details')->each(static fn (Crawler $bank): array => [
             $bank->filter('.bank-name')->text(),
             $bank->filter('.bank-accuracy')->text(),

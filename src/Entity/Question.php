@@ -6,6 +6,7 @@ namespace App\Entity;
 
 use App\Bank\ImportedQuestion;
 use App\Enum\Bank;
+use App\Enum\Certification;
 use App\Enum\ExamTopic;
 use App\Enum\Relevance;
 use App\Repository\QuestionRepository;
@@ -204,6 +205,16 @@ class Question
     public function getExamTopic(): ExamTopic
     {
         return $this->examTopic;
+    }
+
+    /**
+     * Returns the certification whose exam the question trains for: the one of its exam topic.
+     *
+     * @return Certification
+     */
+    public function getCertification(): Certification
+    {
+        return $this->examTopic->certification();
     }
 
     /**

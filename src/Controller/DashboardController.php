@@ -7,7 +7,6 @@ namespace App\Controller;
 use App\Entity\User;
 use App\Enum\AttemptMode;
 use App\Quiz\ActiveAttempt;
-use App\Quiz\ExamRules;
 use App\Quiz\QuizSetup;
 use App\Quiz\QuizSetupParser;
 use App\Repository\AttemptRepository;
@@ -64,7 +63,8 @@ final class DashboardController extends AbstractController
 
     /**
      * Renders the dashboard: the open quiz (Resume for one that this session does not hold, "Save expired result" for a
-     * timed exam past its deadline), the progress and the next step. Only the user's own data counts. It writes nothing.
+     * timed exam past its deadline), the progress and the next step of the selected certification. Only the user's own
+     * data counts. It writes nothing.
      *
      * @param User $user
      *
@@ -76,7 +76,8 @@ final class DashboardController extends AbstractController
         $sessionAttempt = $this->activeAttempt->find($user);
         $openAttempt = $this->attemptRepository->findNewestActive($user);
         $now = $this->clock->now();
-        $summary = $this->summaryBuilder->build($user);
+        $certification = $user->getCertification();
+        $summary = $this->summaryBuilder->build($user, $certification);
         $nextStep = $this->nextStepChooser->choose($summary, $now);
         $weakestTopics = $summary->weakestTopics(self::WEAKEST_TOPICS);
         $examMinSeen = $this->nextStepChooser->examMinSeen($summary);
@@ -84,6 +85,7 @@ final class DashboardController extends AbstractController
         return $this->render(
             self::TEMPLATE_DASHBOARD,
             [
+                'certification' => $certification,
                 'session_attempt' => $sessionAttempt,
                 'open_attempt' => $openAttempt,
                 'now' => $now,
@@ -94,15 +96,10 @@ final class DashboardController extends AbstractController
                 'training_length' => QuizSetup::DEFAULT_LENGTH,
                 'review_length' => ReviewRules::DEFAULT_REVIEW_LENGTH,
                 'drill_length' => DrillRules::DEFAULT_DRILL_LENGTH,
-                'pass_mark' => ExamRules::PASS_MARK_PERCENT,
-                'pass_score' => ExamRules::PASS_SCORE,
-                'score_scale' => ExamRules::SCORE_SCALE,
                 'recent_days' => StatsBuilder::RECENT_DAYS,
                 'min_questions' => ReadinessRules::MIN_QUESTIONS,
                 'exam_pause_days' => NextStepChooser::EXAM_PAUSE_DAYS,
                 'exam_min_seen' => $examMinSeen,
-                'timed_exam_length' => ExamRules::TIMED_EXAM_LENGTH,
-                'timed_exam_minutes' => ExamRules::TIMED_EXAM_MINUTES,
             ],
         );
     }

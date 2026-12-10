@@ -9,6 +9,7 @@ use App\Entity\Question;
 use App\Enum\AttemptMode;
 use App\Enum\AttemptStatus;
 use App\Enum\Bank;
+use App\Enum\Certification;
 use App\Enum\ExamTopic;
 use App\Enum\FixStatus;
 use App\Enum\ReadinessState;
@@ -211,13 +212,13 @@ final class StatsBuilderTest extends KernelTestCase
         self::getContainer()->get(FixSaver::class)->save($excluded, new FixInput(FixStatus::Excluded, [], null, null));
         $weakQuestions = self::getContainer()->get(WeakQuestions::class);
 
-        $all = $weakQuestions->find($this->testUser($this->entityManager), null);
+        $all = $weakQuestions->find($this->testUser($this->entityManager), Certification::ClaudeArchitect, null);
 
         self::assertSame(['weak'], $this->keys($all));
         self::assertSame(1, $all[0]->spot->rightStreak);
         self::assertSame('2026-12-01 10:00', $all[0]->lastWrongAt->format('Y-m-d H:i'));
-        self::assertSame(['weak'], $this->keys($weakQuestions->find($this->testUser($this->entityManager), ExamTopic::ToolDesignMcp)));
-        self::assertSame([], $weakQuestions->find($this->testUser($this->entityManager), ExamTopic::AgenticArchitecture));
+        self::assertSame(['weak'], $this->keys($weakQuestions->find($this->testUser($this->entityManager), Certification::ClaudeArchitect, ExamTopic::ToolDesignMcp)));
+        self::assertSame([], $weakQuestions->find($this->testUser($this->entityManager), Certification::ClaudeArchitect, ExamTopic::AgenticArchitecture));
     }
 
     public function testStatsAndWeakQuestionsCountOnlyTheUsersOwnAttempts(): void
@@ -234,8 +235,8 @@ final class StatsBuilderTest extends KernelTestCase
         self::assertSame([1, 1], $this->totals($report->overall));
         self::assertSame(1, $claudeCode->seenCount);
         self::assertCount(1, $report->examScores);
-        self::assertSame([], self::getContainer()->get(WeakQuestions::class)->find($this->testUser($this->entityManager), null));
-        self::assertSame(['theirs', 'mine'], $this->keys(self::getContainer()->get(WeakQuestions::class)->find($other, null)));
+        self::assertSame([], self::getContainer()->get(WeakQuestions::class)->find($this->testUser($this->entityManager), Certification::ClaudeArchitect, null));
+        self::assertSame(['theirs', 'mine'], $this->keys(self::getContainer()->get(WeakQuestions::class)->find($other, Certification::ClaudeArchitect, null)));
     }
 
     public function testUnansweredExamQuestionCountsAsWrongButIsNeitherWeakNorScheduledNorInTheReadiness(): void
@@ -246,8 +247,8 @@ final class StatsBuilderTest extends KernelTestCase
         $user = $this->testUser($this->entityManager);
         $this->storeAttempt($this->entityManager, [[$skipped, null], [$notKnown, []], [$answered, ['answered-a']]], AttemptMode::Exam, at: new DateTimeImmutable('2026-12-03 10:00:00'));
 
-        $weak = self::getContainer()->get(WeakQuestions::class)->find($user, null);
-        $schedule = self::getContainer()->get(ReviewQueue::class)->scheduleOf($user);
+        $weak = self::getContainer()->get(WeakQuestions::class)->find($user, Certification::ClaudeArchitect, null);
+        $schedule = self::getContainer()->get(ReviewQueue::class)->scheduleOf($user, Certification::ClaudeArchitect);
         $report = $this->build();
         $agentic = $this->topic($report, ExamTopic::AgenticArchitecture);
 
@@ -268,7 +269,7 @@ final class StatsBuilderTest extends KernelTestCase
         $this->storeAttempt($this->entityManager, [[$known, ['known-a']], [$missed, ['missed-b']]], AttemptMode::Training, at: new DateTimeImmutable('2026-12-01 10:00:00'));
         $this->storeAttempt($this->entityManager, [[$known, null], [$missed, null]], AttemptMode::TimedExam, AttemptStatus::Expired, new DateTimeImmutable('2026-12-03 10:00:00'));
 
-        $weak = self::getContainer()->get(WeakQuestions::class)->find($user, null);
+        $weak = self::getContainer()->get(WeakQuestions::class)->find($user, Certification::ClaudeArchitect, null);
         $report = $this->build();
 
         self::assertSame(['missed'], $this->keys($weak));
@@ -292,7 +293,7 @@ final class StatsBuilderTest extends KernelTestCase
 
     private function build(): StatsReport
     {
-        return self::getContainer()->get(StatsBuilder::class)->build($this->testUser($this->entityManager));
+        return self::getContainer()->get(StatsBuilder::class)->build($this->testUser($this->entityManager), Certification::ClaudeArchitect);
     }
 
     private function topic(StatsReport $report, ExamTopic $topic): TopicStats

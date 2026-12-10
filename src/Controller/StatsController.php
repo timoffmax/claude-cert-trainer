@@ -8,7 +8,6 @@ use App\Entity\Question;
 use App\Entity\User;
 use App\Enum\ExamTopic;
 use App\Quiz\ChosenRunOpener;
-use App\Quiz\ExamRules;
 use App\Quiz\QuizRunner;
 use App\Quiz\QuizSetup;
 use App\Quiz\RunLengthParser;
@@ -18,6 +17,7 @@ use App\Stats\ReadinessRules;
 use App\Stats\StatsBuilder;
 use App\Stats\WeakQuestions;
 use App\Stats\WeekGrouper;
+use App\Support\CertificationField;
 use App\Support\InputText;
 use Psr\Clock\ClockInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -79,8 +79,8 @@ final class StatsController extends AbstractController
     }
 
     /**
-     * Shows the stats of the scored items of the user's closed attempts, with a "Practise" form per topic; it writes
-     * nothing.
+     * Shows the stats of the scored items of the user's closed attempts of the selected certification, with a
+     * "Practise" form per topic; it writes nothing.
      *
      * @param User $user
      *
@@ -89,7 +89,10 @@ final class StatsController extends AbstractController
     #[Route('/stats', name: self::ROUTE_STATS, methods: [Request::METHOD_GET])]
     public function stats(#[CurrentUser] User $user): Response
     {
-        $report = $this->statsBuilder->build($user);
+        $certification = $user->getCertification();
+        $report = $this->statsBuilder->build($user, $certification);
+        $atRiskBelow = ReadinessRules::atRiskBelow($certification);
+        $readyFrom = ReadinessRules::readyFrom($certification);
         $timezone = $this->weekGrouper->getTimezone();
         $timezoneName = $timezone->getName();
         $openAttempt = $this->attemptRepository->findNewestActive($user);
@@ -99,14 +102,12 @@ final class StatsController extends AbstractController
             self::TEMPLATE_STATS,
             [
                 'report' => $report,
-                'pass_mark' => ExamRules::PASS_MARK_PERCENT,
-                'pass_score' => ExamRules::PASS_SCORE,
-                'score_scale' => ExamRules::SCORE_SCALE,
+                'certification' => $certification,
                 'timezone' => $timezoneName,
                 'recent_days' => StatsBuilder::RECENT_DAYS,
                 'min_questions' => ReadinessRules::MIN_QUESTIONS,
-                'at_risk_below' => ReadinessRules::AT_RISK_BELOW_PERCENT,
-                'ready_from' => ReadinessRules::READY_FROM_PERCENT,
+                'at_risk_below' => $atRiskBelow,
+                'ready_from' => $readyFrom,
                 'practice_length' => QuizSetup::DEFAULT_LENGTH,
                 'open_attempt' => $openAttempt,
                 'now' => $now,
@@ -115,7 +116,8 @@ final class StatsController extends AbstractController
     }
 
     /**
-     * Lists the user's weak questions, optionally of one topic, with the drill form; it writes nothing.
+     * Lists the user's weak questions of the selected certification, optionally of one of its topics, with the drill
+     * form; it writes nothing.
      *
      * @param Request $request
      * @param User $user
@@ -125,16 +127,18 @@ final class StatsController extends AbstractController
     #[Route('/weak', name: self::ROUTE_WEAK, methods: [Request::METHOD_GET])]
     public function weak(Request $request, #[CurrentUser] User $user): Response
     {
+        $certification = $user->getCertification();
         $topicValue = InputText::of($request->query, ExamTopic::FIELD);
-        $topic = ExamTopic::tryFrom($topicValue);
-        $weakQuestions = $this->weakQuestions->find($user, $topic);
+        $topic = ExamTopic::tryOf($topicValue, $certification);
+        $weakQuestions = $this->weakQuestions->find($user, $certification, $topic);
         $openAttempt = $this->attemptRepository->findNewestActive($user);
         $now = $this->clock->now();
-        $topics = ExamTopic::cases();
+        $topics = ExamTopic::of($certification);
 
         return $this->render(
             self::TEMPLATE_WEAK,
             [
+                'certification' => $certification,
                 'weak_questions' => $weakQuestions,
                 'topic' => $topic,
                 'topics' => $topics,
@@ -149,8 +153,8 @@ final class StatsController extends AbstractController
     }
 
     /**
-     * Starts a training-style drill over the user's weak questions (an optional topic, 20 by default) and opens its
-     * first question; it closes the user's open attempt first, as every start does.
+     * Starts a training-style drill over the user's weak questions of the selected certification (an optional topic,
+     * 20 by default) and opens its first question; it closes the user's open attempt first, as every start does.
      *
      * @param Request $request
      * @param User $user
@@ -161,14 +165,17 @@ final class StatsController extends AbstractController
     #[IsCsrfTokenValid(self::CSRF_DRILL)]
     public function drill(Request $request, #[CurrentUser] User $user): RedirectResponse
     {
+        $certification = $user->getCertification();
+        $isStale = CertificationField::isStale($request->request, $certification);
         $topicValue = InputText::of($request->request, ExamTopic::FIELD);
-        $topic = ExamTopic::tryFrom($topicValue);
+        $topic = ExamTopic::tryOf($topicValue, $certification);
         $isBadTopic = (self::ANY_TOPIC !== $topicValue) && (null === $topic);
         $lengthValue = InputText::of($request->request, self::FIELD_LENGTH);
         $length = $this->runLengthParser->parse($lengthValue, DrillRules::DEFAULT_DRILL_LENGTH);
         $badLengthMessage = $this->runLengthParser->refusalMessage();
 
         return match (true) {
+            $isStale => $this->refuseDrill(CertificationField::MESSAGE_STALE),
             $isBadTopic => $this->refuseDrill(ExamTopic::MESSAGE_UNKNOWN),
             (null === $length) => $this->refuseDrill($badLengthMessage),
             default => $this->startDrill($user, $topic, $length),
@@ -209,7 +216,7 @@ final class StatsController extends AbstractController
     }
 
     /**
-     * Returns the user's weak questions of the topic, keyed by id.
+     * Returns the user's weak questions of the selected certification and the topic, keyed by id.
      *
      * @param User $user
      * @param ExamTopic|null $topic
@@ -219,7 +226,8 @@ final class StatsController extends AbstractController
     private function weakQuestionsOf(User $user, ?ExamTopic $topic): array
     {
         $result = [];
-        $weakQuestions = $this->weakQuestions->find($user, $topic);
+        $certification = $user->getCertification();
+        $weakQuestions = $this->weakQuestions->find($user, $certification, $topic);
 
         foreach ($weakQuestions as $weakQuestion) {
             $questionId = (int)$weakQuestion->question->getId();
@@ -261,7 +269,8 @@ final class StatsController extends AbstractController
      */
     private function openDrill(User $user, array $questions, int $length): RedirectResponse
     {
-        $setup = QuizSetup::drill($length);
+        $certification = $user->getCertification();
+        $setup = QuizSetup::drill($length, $certification);
 
         return $this->chosenRunOpener->open($user, $setup, $questions);
     }

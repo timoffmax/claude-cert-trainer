@@ -1,0 +1,340 @@
+categories:
+  - name: "3.1 Claude Code operation"
+    questions:
+      - id: "D3O1-01"
+        type: "single"
+        question: "A developer starts Claude Code at the root of a monorepo and asks which test runner the billing package uses. Claude answers with the root convention, although `packages/billing/CLAUDE.md` names a different runner. `/context all` lists the root `CLAUDE.md` under Memory files but not the billing one. So far in this session Claude has only worked on files under `packages/web/`. What is the most likely cause?"
+        answers:
+          - { value: "The root `CLAUDE.md` overrides every `CLAUDE.md` below it, so the nested file is ignored", correct: false }
+          - { value: "A `CLAUDE.md` in a subdirectory loads only once Claude reads a file in that subdirectory", correct: true }
+          - { value: "A nested `CLAUDE.md` loads only when the root file imports it with the `@path` syntax", correct: false }
+          - { value: "Only one project `CLAUDE.md` loads per session, the one in the directory of the launch", correct: false }
+        explanation: >-
+          Claude Code loads `CLAUDE.md` files from the working directory and its ancestors at launch, and files in
+          subdirectories on demand, when Claude reads a file there. Nothing in `packages/billing/` was
+          touched yet in this session, so the file is not in context. Files are concatenated and do not override each other, an import
+          is not needed for discovery, and several project files can load in one session.
+        documentation: "https://code.claude.com/docs/en/memory"
+      - id: "D3O1-02"
+        type: "single"
+        question: "A developer added the line \"Write commit messages in the imperative mood, max 60 characters\" to `./CLAUDE.md` of one repository and committed it. Teammates complain that this personal preference now applies to them. The developer wants the preference in every repository on the own machine and in nobody else's sessions. Where does the line belong?"
+        answers:
+          - { value: "In `./CLAUDE.local.md` at the root of the repository, added to `.gitignore`", correct: false }
+          - { value: "In `.claude/rules/commits.md` of the repository, without a `paths` field", correct: false }
+          - { value: "In `~/.claude/CLAUDE.md`, the user instruction file", correct: true }
+          - { value: "In `~/.claude/settings.json`, under a `claudeMd` key", correct: false }
+        explanation: >-
+          User instructions in `~/.claude/CLAUDE.md` load in all projects of that user and are shared with nobody.
+          `./CLAUDE.local.md` is personal but covers only the one project, a file in the project's `.claude/rules/`
+          is shared through version control, and the `claudeMd` key is honored only in managed settings.
+        documentation: "https://code.claude.com/docs/en/memory"
+      - id: "D3O1-03"
+        type: "single"
+        question: "A developer sets `\"spinnerTipsEnabled\": false` in `~/.claude/settings.json`. In one repository the tips still show, because the committed `.claude/settings.json` sets the key to `true`. No managed settings exist and no `--settings` flag is used. The developer wants the tips off in this repository without a change for teammates. Which change does that?"
+        answers:
+          - { value: "Set the key to `false` in `.claude/settings.local.json` of that repository", correct: true }
+          - { value: "Set the key to `false` in the committed `.claude/settings.json` of that repository", correct: false }
+          - { value: "Move the key to the top of `~/.claude/settings.json` so that it is read first", correct: false }
+          - { value: "Add \"never show spinner tips\" to `./CLAUDE.local.md` in that repository", correct: false }
+        explanation: >-
+          For one key, Claude Code uses the value from the highest level that sets it: managed, command line, project
+          local, shared project, user. Project local sits above shared project and stays out of git, so only this
+          developer's sessions change. An edit of the shared file changes every teammate, key order inside a file has
+          no effect on precedence, and `CLAUDE.local.md` holds instructions for the model, not client settings.
+        documentation: "https://code.claude.com/docs/en/settings"
+      - id: "D3O1-04"
+        type: "single"
+        question: |
+          A repository commits this `.claude/settings.json`:
+          ```
+          { "permissions": { "deny": ["Bash(aws *)"] } }
+          ```
+          A developer adds this to `~/.claude/settings.json` to list buckets without a prompt:
+          ```
+          { "permissions": { "allow": ["Bash(aws s3 ls)"] } }
+          ```
+          What happens when Claude tries to run `aws s3 ls` in that repository?
+        answers:
+          - { value: "The command runs, because the allow rule is more specific than the deny rule", correct: false }
+          - { value: "The command runs, because the user settings file is read after the project file", correct: false }
+          - { value: "Claude Code shows a permission prompt, because an allow and a deny rule conflict", correct: false }
+          - { value: "The command is blocked, because a deny rule from any scope wins over an allow rule", correct: true }
+        explanation: >-
+          Permission rules from all settings levels are combined and evaluated in the order deny, ask, allow; the first
+          match decides and rule specificity does not change the order. A tool denied at any level cannot be allowed by
+          another level, so an allow rule cannot carve an exception out of a deny rule. Specificity and file order play
+          no role, and a conflict does not turn into a prompt.
+        documentation: "https://code.claude.com/docs/en/permissions"
+      - id: "D3O1-05"
+        type: "single"
+        question: "A build script runs `claude -p \"Summarize the changes in this branch\"` and must store the final answer text together with the session ID, so that a later step can resume the same conversation. The script receives only plain text on stdout. Which change gives the script one parseable object with both values?"
+        answers:
+          - { value: "Add `--verbose`, then read the session ID from the first line of the output", correct: false }
+          - { value: "Add `--output-format json`, then read the `result` and `session_id` fields", correct: true }
+          - { value: "Add `--json-schema` with two string properties, and keep the text output format", correct: false }
+          - { value: "Add \"answer as JSON with your session ID\" to the prompt, then parse stdout", correct: false }
+        explanation: >-
+          The default output format of print mode is `text`. `--output-format json` returns one JSON object with the
+          final text in `result` plus metadata such as `session_id`, which `--resume` accepts later. `--verbose` only
+          adds turn-by-turn logging, `--json-schema` shapes a `structured_output` field and is used together with the
+          JSON output format, and a prompt-only request gives no guaranteed format and no session metadata.
+        documentation: "https://code.claude.com/docs/en/headless"
+      - id: "D3O1-06"
+        type: "single"
+        question: |
+          A wrapper script should print Claude's answer token by token. It runs:
+          ```
+          claude -p "Explain this module" --output-format stream-json --verbose \
+            | jq -rj 'select(.type == "stream_event"
+                and .event.delta.type? == "text_delta") | .event.delta.text'
+          ```
+          The stream contains complete `assistant` messages and a `result` message, but the filter prints nothing. Which flag is missing?
+        answers:
+          - { value: "`--input-format stream-json`", correct: false }
+          - { value: "`--replay-user-messages`", correct: false }
+          - { value: "`--include-partial-messages`", correct: true }
+          - { value: "`--forward-subagent-text`", correct: false }
+        explanation: >-
+          Partial streaming events, the `stream_event` lines that carry `text_delta` chunks, are emitted only with
+          `--include-partial-messages` on top of `-p --output-format stream-json`. `--input-format stream-json`
+          changes how input is read, `--replay-user-messages` echoes user messages from stdin back on stdout, and
+          `--forward-subagent-text` adds text blocks of subagent runs.
+        documentation: "https://code.claude.com/docs/en/headless"
+      - id: "D3O1-07"
+        type: "single"
+        question: "A pipeline job on a shared build host runs `claude -p \"Run the unit tests and fix the failures\"`. The job log shows that the call to `npm test` was denied, and the run ends without a fix. The security team requires that the job can read and edit files and run `npm test`, and that every other call that needs approval is denied without a wait for input. Which invocation meets this?"
+        answers:
+          - { value: "Add `--permission-mode dontAsk --allowedTools \"Bash(npm test)\" \"Read\" \"Edit\"` to the command", correct: true }
+          - { value: "Add `--dangerously-skip-permissions`, and list the allowed commands in the prompt text", correct: false }
+          - { value: "Add `--permission-mode plan`, and let the job apply the proposed plan in a second run", correct: false }
+          - { value: "Add \"You may run `npm test` and edit files\" to the `CLAUDE.md` file of the repository", correct: false }
+        explanation: >-
+          In a Manual mode `claude -p` run a call that needs approval is denied unless something approves it; `--allowedTools`
+          adds allow rules for exactly the listed tools, and `dontAsk` auto-denies every call that would otherwise
+          prompt, which fits locked-down CI. Bypassing permissions lifts almost every check on a shared host and a
+          prompt is no restriction, plan mode does not make the edits, and `CLAUDE.md` is context for the model while
+          permission rules are enforced by Claude Code.
+        documentation: "https://code.claude.com/docs/en/headless"
+      - id: "D3O1-08"
+        type: "multiple"
+        question: "After two hours on a refactoring, a developer wants to try a second design. The new attempt must start with a full copy of the conversation so far, and the original session must stay unchanged so that the developer can return to it. Which two actions do this? (choose 2)"
+        answers:
+          - { value: "Run `/branch second-design` inside the running session", correct: true }
+          - { value: "Run `/compact keep the design discussion` inside the running session", correct: false }
+          - { value: "Run `claude --continue --fork-session` from the project directory", correct: true }
+          - { value: "Run `claude --resume <session-id>` for the same session in a second terminal", correct: false }
+          - { value: "Run `/clear second-design` inside the running session", correct: false }
+        explanation: >-
+          `/branch` copies the conversation up to that point and switches into the copy, and `--fork-session` with
+          `--continue` or `--resume` creates a new session ID instead of reusing the original; in both cases the
+          original stays intact. `/compact` replaces the history of the same session with a summary, a plain
+          `--resume` in a second terminal makes both processes write to one transcript, and `/clear` starts with an
+          empty context.
+        documentation: "https://code.claude.com/docs/en/sessions"
+      - id: "D3O1-09"
+        type: "single"
+        question: "Which permission mode lets Claude create and edit files in the working directory and run common filesystem commands such as `mkdir` and `mv` without a prompt, while other shell commands still need approval?"
+        answers:
+          - { value: "`plan`", correct: false }
+          - { value: "`dontAsk`", correct: false }
+          - { value: "`bypassPermissions`", correct: false }
+          - { value: "`acceptEdits`", correct: true }
+        explanation: >-
+          `acceptEdits` auto-approves file edits and a fixed set of filesystem commands inside the working directory;
+          other shell commands and network requests still need a prompt or an allow rule. `plan` researches and
+          proposes without edits, `dontAsk` denies every call that would prompt, and `bypassPermissions` skips almost
+          all checks for every tool.
+        documentation: "https://code.claude.com/docs/en/permission-modes"
+      - id: "D3O1-10"
+        type: "single"
+        question: "A developer runs a long migration in a terminal session on a laptop. The session uses a local MCP server for a database that is reachable only from that laptop, and several files have uncommitted changes. The developer wants to follow and steer this same session from the Claude mobile app during a meeting; the laptop stays on. Which approach fits?"
+        answers:
+          - { value: "Start a new cloud session for the repository and paste the open tasks into it", correct: false }
+          - { value: "Run `/remote-control` in the session and connect to it from the mobile app", correct: true }
+          - { value: "Run `claude --teleport` on the laptop and open the session in the mobile app", correct: false }
+          - { value: "Run `/export` in the session and continue from the saved text in the mobile app", correct: false }
+        explanation: >-
+          Remote Control makes a local session available in claude.ai and the mobile app while Claude keeps running on
+          the developer's machine, so the local MCP server, the filesystem and the uncommitted changes stay in use. A
+          cloud session runs on a cloud VM from a clone of the repository and cannot reach the laptop-only database,
+          `--teleport` moves a cloud session into the terminal, which is the opposite direction, and `/export` writes
+          a plain-text transcript that is no live session.
+        documentation: "https://code.claude.com/docs/en/remote-control"
+  - name: "3.2 Claude Code customization and extension"
+    questions:
+      - id: "D3O2-01"
+        type: "single"
+        question: "A team's `CLAUDE.md` says \"Run the formatter on every file you change\". In about one of five sessions Claude edits TypeScript files and does not run the formatter, and unformatted code reaches review. The team needs the formatter to run after every file edit, in every session, with no dependence on what Claude decides. Which mechanism fits?"
+        answers:
+          - { value: "A `/format` skill in `.claude/skills/` that Claude loads when it finishes a task", correct: false }
+          - { value: "A formatter subagent in `.claude/agents/` with a description that says \"use proactively\"", correct: false }
+          - { value: "A `PostToolUse` hook with the matcher `Edit|Write` in `.claude/settings.json`", correct: true }
+          - { value: "A rule in `.claude/rules/format.md` with the words \"IMPORTANT: always format\"", correct: false }
+        explanation: >-
+          A hook is run by Claude Code itself at a fixed lifecycle event, so a `PostToolUse` hook on the edit tools
+          formats every edited file whether or not Claude remembers the instruction. A skill and a subagent are used
+          only when Claude chooses to use them, and a rule is context like `CLAUDE.md`: stronger wording raises
+          adherence but gives no guarantee.
+        documentation: "https://code.claude.com/docs/en/hooks-guide"
+      - id: "D3O2-02"
+        type: "single"
+        question: "A project `CLAUDE.md` has grown to 450 lines. About 120 of them are conventions for REST handlers that matter only for files under `src/api/`, and Claude follows the other instructions less reliably than before. The team wants the handler conventions in context only when Claude works on those files, with no command to type. Which change fits?"
+        answers:
+          - { value: "Move the lines to `docs/api.md` and import that file from `CLAUDE.md` with `@docs/api.md`", correct: false }
+          - { value: "Move the lines to `.claude/rules/api.md` with the frontmatter `paths: [\"src/api/**/*.ts\"]`", correct: true }
+          - { value: "Move the lines to a skill with `disable-model-invocation: true` named `api-conventions`", correct: false }
+          - { value: "Move the lines to a `SessionStart` hook that prints them to stdout at every start", correct: false }
+        explanation: >-
+          A rule file with a `paths` field loads only when Claude reads or edits a matching file, so the conventions
+          leave the always-loaded context and still arrive without a command. An `@` import loads together with the
+          `CLAUDE.md` that imports it and saves no context, a skill with `disable-model-invocation: true` loads only
+          when a person types its name, and a `SessionStart` hook puts the text into every session again.
+        documentation: "https://code.claude.com/docs/en/memory"
+      - id: "D3O2-03"
+        type: "single"
+        question: "Before each release, a developer pastes the same 60-line checklist into the chat: run the suite, build, tag, publish the package. The team wants one command for it in the repository. Because the last step publishes, Claude must never start the procedure on its own judgment; only a person who types the command may start it. Which setup fits?"
+        answers:
+          - { value: "A skill in `.claude/skills/release/SKILL.md` with `user-invocable: false` in its frontmatter", correct: false }
+          - { value: "A `Stop` hook in `.claude/settings.json` that runs the release script each time Claude finishes", correct: false }
+          - { value: "A skill in `.claude/skills/release/SKILL.md` with `context: fork` and a `/release` name", correct: false }
+          - { value: "A skill in `.claude/skills/release/SKILL.md` with `disable-model-invocation: true` in its frontmatter", correct: true }
+        explanation: >-
+          A skill turns a pasted procedure into a `/release` command, and `disable-model-invocation: true` stops Claude
+          from loading it by itself, so only a typed command starts it. `user-invocable: false` does the reverse: it
+          hides the command from people and leaves it to Claude. A `Stop` hook would publish at the end of every turn,
+          and `context: fork` only runs the skill in a subagent context; Claude can still start it by itself.
+        documentation: "https://code.claude.com/docs/en/skills"
+      - id: "D3O2-04"
+        type: "single"
+        question: "During incident work, a developer often asks Claude to search several large log directories for one error signature. Each search reads dozens of files, and afterwards the main conversation is so full that it compacts and loses the details of the fix in progress. The developer needs only the three or four findings of each search. Which mechanism fits this workflow?"
+        answers:
+          - { value: "A subagent with read-only tools that does the search in its own context and returns a summary", correct: true }
+          - { value: "A reference skill with search instructions that Claude follows inline in the main conversation", correct: false }
+          - { value: "A path-scoped rule for the log directories that tells Claude to read fewer lines of each file", correct: false }
+          - { value: "A `PreCompact` hook that exits with code 2, so that the conversation is never compacted", correct: false }
+        explanation: >-
+          A subagent runs in a separate context window: the file reads stay there and only its summary returns to the
+          main conversation. An inline skill adds its own text and all search output to the main window, a rule only
+          asks the model to read less and is not enforced, and blocking compaction does not free any context, so the
+          window still fills.
+        documentation: "https://code.claude.com/docs/en/features-overview"
+      - id: "D3O2-05"
+        type: "single"
+        question: |
+          A team registers this script as a `PreToolUse` hook with the matcher `Edit|Write`. Claude still edits `.env`; the transcript shows only a hook failure notice.
+          ```
+          #!/bin/bash
+          FILE=$(jq -r '.tool_input.file_path // ""')
+          if [[ "$FILE" == *".env"* ]]; then
+            echo "Blocked: $FILE is protected" >&2
+            exit 1
+          fi
+          exit 0
+          ```
+          Which change makes the hook block the edit?
+        answers:
+          - { value: "Register the same script for the `PostToolUse` event instead of `PreToolUse`", correct: false }
+          - { value: "Write the message to stdout instead of stderr and keep the exit code 1", correct: false }
+          - { value: "Exit with code 2 instead of 1 when the path matches the protected pattern", correct: true }
+          - { value: "Change the matcher to `*` so that the hook also runs for the Bash tool", correct: false }
+        explanation: >-
+          For a command hook, exit code 2 is the blocking error: on `PreToolUse` it stops the tool call and stderr goes
+          to Claude as the reason. Any other non-zero code is a non-blocking error, so the edit proceeds. `PostToolUse`
+          runs after the tool already ran and cannot block it, plain text on stdout with exit 1 is still non-blocking,
+          and a wider matcher does not change what the exit code means.
+        documentation: "https://code.claude.com/docs/en/hooks"
+      - id: "D3O2-06"
+        type: "single"
+        question: "A platform team maintains two skills, a lint hook and an MCP server definition. Six repositories hold copies of these files under `.claude/`, and the copies have drifted apart. The team wants one source, an install by name in each repository, and releases that reach the users as updates. Which approach fits?"
+        answers:
+          - { value: "Move the files to `~/.claude/` on each developer machine and delete the six copies", correct: false }
+          - { value: "Add the source repository as a git submodule under `.claude/` in each of the six repositories", correct: false }
+          - { value: "Merge the two skills into one skill and add the hook to its `hooks` frontmatter", correct: false }
+          - { value: "Package the files as a plugin and list that plugin in a marketplace that the team hosts", correct: true }
+        explanation: >-
+          A plugin bundles skills, hooks, subagents and MCP servers into one installable unit, and a marketplace lets
+          people install it by name and receive updates, which is the documented step when several repositories need
+          the same setup. Files in `~/.claude/` are personal and are not distributed or versioned, a submodule gives
+          no install by name and needs a pointer commit in every repository for each release, and one larger skill is
+          still copied into six places.
+        documentation: "https://code.claude.com/docs/en/plugins/overview"
+      - id: "D3O2-07"
+        type: "single"
+        question: |
+          A developer builds a first plugin with this layout and starts `claude --plugin-dir ./review-kit`:
+          ```
+          review-kit/
+          └── .claude-plugin/
+              ├── plugin.json
+              ├── skills/
+              │   └── review/SKILL.md
+              └── hooks/
+                  └── hooks.json
+          ```
+          The plugin is listed as loaded, but its skill and its hook are missing. Which change fixes this?
+        answers:
+          - { value: "Move `skills/` and `hooks/` to the plugin root, next to the `.claude-plugin/` folder", correct: true }
+          - { value: "Rename `skills/review/SKILL.md` to `commands/review.md` inside the `.claude-plugin/` folder", correct: false }
+          - { value: "Add a `marketplace.json` file with an entry for the plugin to the `.claude-plugin/` folder", correct: false }
+          - { value: "Raise the `version` field in `plugin.json`, then run `/reload-plugins` in the session", correct: false }
+        explanation: >-
+          Only the manifest `plugin.json` goes inside `.claude-plugin/`; components are discovered in fixed directories
+          under the plugin root, such as `skills/` and `hooks/hooks.json`, and components saved inside
+          `.claude-plugin/` do not load. A command file in the same wrong folder stays undiscovered, a marketplace file
+          is a catalog for installs and does not change discovery, and `--plugin-dir` reads the directory directly, so
+          the version plays no role.
+        documentation: "https://code.claude.com/docs/en/plugins/create"
+      - id: "D3O2-08"
+        type: "single"
+        question: |
+          A team has this command file at `.claude/commands/fix-issue.md` and calls it as `/fix-issue 4312 keep the public API`:
+          ```
+          ---
+          description: Fix a tracker issue
+          argument-hint: "[issue-number] [notes]"
+          ---
+          Find the issue ___ in the tracker, fix it and add a test.
+          ```
+          Which placeholder at the marked position expands to all the text that the user typed after the command name?
+        answers:
+          - { value: "`$1`", correct: false }
+          - { value: "`$ARGUMENTS`", correct: true }
+          - { value: "`${CLAUDE_ARGS}`", correct: false }
+          - { value: "`$@`", correct: false }
+        explanation: >-
+          Skills and command files substitute `$ARGUMENTS` with all arguments passed at invocation. Single arguments
+          use a 0-based index, `$ARGUMENTS[N]` or the shorthand `$N`, so `$1` is only the second argument. `${CLAUDE_ARGS}`
+          and the shell form `$@` are not among the documented substitutions, so they would reach Claude as literal text.
+        documentation: "https://code.claude.com/docs/en/skills"
+      - id: "D3O2-09"
+        type: "multiple"
+        question: "A team built a plugin `deploy-tools` for one repository with twelve contributors; so far the plugin exists only as a folder on one laptop. For everyone who clones the repository and trusts the folder, a marketplace with the plugin must be registered and the plugin must be marked as enabled. Each contributor then runs one install command and edits no settings file. Which two steps achieve this? (choose 2)"
+        answers:
+          - { value: "Host a git repository with `.claude-plugin/marketplace.json` that lists `deploy-tools` and its source", correct: true }
+          - { value: "Commit `extraKnownMarketplaces` and `enabledPlugins` in the `.claude/settings.json` of the repository", correct: true }
+          - { value: "Set `extraKnownMarketplaces` and `enabledPlugins` in `.claude/settings.local.json` of the repository", correct: false }
+          - { value: "Commit `strictKnownMarketplaces` with the marketplace source in `.claude/settings.json` of the repository", correct: false }
+          - { value: "Commit the plugin folder as `.claude-plugin/deploy-tools/` at the root of the repository", correct: false }
+        explanation: >-
+          A marketplace is a repository or directory with `.claude-plugin/marketplace.json` that lists plugins and
+          where to fetch them. `extraKnownMarketplaces` in the committed project settings registers it once a
+          contributor trusts the folder, and `enabledPlugins` marks the plugin as enabled; that key does not install
+          the plugin, so each contributor still runs `claude plugin install` once. `settings.local.json` is personal
+          and stays out of git, `strictKnownMarketplaces` is a managed allowlist that registers nothing, and `.claude-plugin/` holds
+          a manifest or a marketplace file, not plugin components.
+        documentation: "https://code.claude.com/docs/en/plugins/org"
+      - id: "D3O2-10"
+        type: "single"
+        question: "A team distributes a plugin through a marketplace in a git repository. Its `plugin.json` contains `\"version\": \"1.0.0\"`. The author pushed three fixes to the skill files last week and did not touch the manifest. Users who update the marketplace still run the old skill text. What is the most likely cause?"
+        answers:
+          - { value: "Skill files are read only at the first install, so each user has to add the marketplace again", correct: false }
+          - { value: "Users keep the cached copy until the version string changes, and the version was not raised", correct: true }
+          - { value: "The marketplace entry lacks a `sha` field, so Claude Code cannot detect the new commits", correct: false }
+          - { value: "The plugin has no `hooks/hooks.json` file, so Claude Code does not reload its components", correct: false }
+        explanation: >-
+          Users get a new copy of a plugin only when its computed version differs from the installed one, and that
+          version comes from `plugin.json` first. With a fixed `version`, new commits do not reach users until the
+          string changes; the author must raise it on each release or omit it so that users track commits. A second
+          marketplace add is not needed, a `sha` pins users to one commit instead of delivering new ones, and hooks
+          have nothing to do with updates.
+        documentation: "https://code.claude.com/docs/en/plugins/host-marketplace"

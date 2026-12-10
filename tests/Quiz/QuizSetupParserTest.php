@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace App\Tests\Quiz;
 
 use App\Enum\AttemptMode;
+use App\Enum\Certification;
 use App\Enum\ExamTopic;
-use App\Quiz\ExamRules;
 use App\Quiz\QuizSetup;
 use App\Quiz\QuizSetupParser;
 use App\Quiz\QuizSetupResult;
@@ -30,7 +30,7 @@ final class QuizSetupParserTest extends TestCase
     {
         $exam = $this->parse(['mode' => 'exam']);
 
-        self::assertSame(ExamRules::TIMED_EXAM_LENGTH, $exam->setup?->length);
+        self::assertSame(Certification::ClaudeArchitect->examLength(), $exam->setup?->length);
         self::assertTrue($exam->setup->isWeighted());
     }
 
@@ -84,7 +84,7 @@ final class QuizSetupParserTest extends TestCase
         self::assertSame(AttemptMode::TimedExam, $result->setup?->mode);
         self::assertSame([], $result->setup->topics);
         self::assertSame(60, $result->setup->length);
-        self::assertSame(ExamRules::TIMED_EXAM_LENGTH, $result->setup->length);
+        self::assertSame(Certification::ClaudeArchitect->examLength(), $result->setup->length);
     }
 
     #[DataProvider('doubtRules')]
@@ -145,7 +145,7 @@ final class QuizSetupParserTest extends TestCase
 
     public function testAcceptsEveryPreset(): void
     {
-        foreach (QuizSetup::LENGTH_PRESETS as $preset) {
+        foreach (QuizSetup::lengthPresets(Certification::ClaudeArchitect) as $preset) {
             $result = $this->parse(['mode' => 'training', 'length' => (string)$preset]);
 
             self::assertSame($preset, $result->setup?->length);
@@ -178,7 +178,7 @@ final class QuizSetupParserTest extends TestCase
     public function testAnUnknownTopicIsAnErrorOfTheTopicsFieldAndAMalformedOneIsDropped(): void
     {
         $unknown = $this->parse(['mode' => 'training', 'topics' => ['claude_code', 'nope']]);
-        $malformed = new QuizSetupParser()->parse(Request::create('/', Request::METHOD_POST, ['mode' => 'training', 'topics' => [['claude_code']]])->request);
+        $malformed = new QuizSetupParser()->parse(Request::create('/', Request::METHOD_POST, ['mode' => 'training', 'topics' => [['claude_code']]])->request, Certification::ClaudeArchitect);
 
         self::assertNull($unknown->setup);
         self::assertSame(['topics' => ['A ticked domain does not exist.']], $unknown->errors);
@@ -191,7 +191,7 @@ final class QuizSetupParserTest extends TestCase
         $fields = ['mode' => ['training'], 'length' => ['10'], 'skip_doubted' => ['1']];
         $input = Request::create('/', Request::METHOD_POST, $fields)->request;
 
-        $result = new QuizSetupParser()->parse($input);
+        $result = new QuizSetupParser()->parse($input, Certification::ClaudeArchitect);
 
         self::assertNull($result->setup);
         self::assertSame(['mode' => '', 'length' => '', 'skip_doubted' => '', 'topics' => []], $result->values);
@@ -216,11 +216,68 @@ final class QuizSetupParserTest extends TestCase
         self::assertTrue($result->setup->isWeighted());
     }
 
+    public function testAFormMadeForAnotherCertificationIsRefusedWithOnlyThatError(): void
+    {
+        $chosen = $this->parse(['mode' => 'drill', 'length' => 'ten', 'topics' => ['nope'], 'certification' => 'ccdv-f']);
+        $timed = $this->parse(['mode' => 'timed_exam', 'certification' => 'ccdv-f']);
+        $unknown = $this->parse(['mode' => 'training', 'certification' => 'nope']);
+        $developer = $this->parse(['mode' => 'training', 'certification' => 'ccar-f'], Certification::ClaudeDeveloper);
+
+        foreach ([$chosen, $timed, $unknown, $developer] as $result) {
+            self::assertNull($result->setup);
+            self::assertSame(['certification' => ['The certification changed. Check the page and start again.']], $result->errors);
+        }
+
+        self::assertSame(['mode' => 'drill', 'length' => 'ten', 'skip_doubted' => '', 'topics' => ['nope']], $chosen->values);
+    }
+
+    public function testThePostedCertificationNeverPicksTheCertificationOfTheSetup(): void
+    {
+        $same = $this->parse(['mode' => 'training', 'certification' => 'ccar-f']);
+        $missing = $this->parse(['mode' => 'training']);
+        $asList = $this->parse(['mode' => 'training', 'certification' => ['ccdv-f']]);
+        $developer = $this->parse(['mode' => 'timed_exam', 'certification' => 'ccdv-f'], Certification::ClaudeDeveloper);
+
+        self::assertSame(Certification::ClaudeArchitect, $same->setup?->certification);
+        self::assertSame(Certification::ClaudeArchitect, $missing->setup?->certification);
+        self::assertSame(Certification::ClaudeArchitect, $asList->setup?->certification);
+        self::assertSame(Certification::ClaudeDeveloper, $developer->setup?->certification);
+    }
+
+    public function testTheSetupTakesTheLengthsAndTheDomainsOfTheSelectedCertification(): void
+    {
+        $exam = $this->parse(['mode' => 'exam'], Certification::ClaudeDeveloper);
+        $timed = $this->parse(['mode' => 'timed_exam'], Certification::ClaudeDeveloper);
+        $preset = $this->parse(['mode' => 'training', 'length' => '70'], Certification::ClaudeDeveloper);
+        $otherPreset = $this->parse(['mode' => 'training', 'length' => '60'], Certification::ClaudeDeveloper);
+        $architectPreset = $this->parse(['mode' => 'training', 'length' => '70']);
+        $topics = $this->parse(['mode' => 'training', 'topics' => ['dev_tools_mcp', 'dev_claude_code']], Certification::ClaudeDeveloper);
+
+        self::assertSame(70, $exam->setup?->length);
+        self::assertSame(Certification::ClaudeDeveloper, $exam->setup->certification);
+        self::assertSame(70, $timed->setup?->length);
+        self::assertSame(70, $preset->setup?->length);
+        self::assertSame(['length' => ['Choose one of the offered lengths.']], $otherPreset->errors);
+        self::assertSame(['length' => ['Choose one of the offered lengths.']], $architectPreset->errors);
+        self::assertSame([ExamTopic::DevClaudeCode, ExamTopic::DevToolsMcp], $topics->setup?->topics);
+    }
+
+    public function testADomainOfAnotherCertificationIsRefusedAsUnknown(): void
+    {
+        $architect = $this->parse(['mode' => 'training', 'topics' => ['claude_code', 'dev_claude_code']]);
+        $developer = $this->parse(['mode' => 'exam', 'topics' => ['claude_code']], Certification::ClaudeDeveloper);
+
+        self::assertNull($architect->setup);
+        self::assertSame(['topics' => ['A ticked domain does not exist.']], $architect->errors);
+        self::assertNull($developer->setup);
+        self::assertSame(['topics' => ['A ticked domain does not exist.']], $developer->errors);
+    }
+
     /**
      * @param array<string, string|list<string>> $fields
      */
-    private function parse(array $fields): QuizSetupResult
+    private function parse(array $fields, Certification $selected = Certification::ClaudeArchitect): QuizSetupResult
     {
-        return new QuizSetupParser()->parse(Request::create('/', Request::METHOD_POST, $fields)->request);
+        return new QuizSetupParser()->parse(Request::create('/', Request::METHOD_POST, $fields)->request, $selected);
     }
 }

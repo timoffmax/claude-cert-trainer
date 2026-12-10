@@ -10,6 +10,8 @@ parameters:
     app.banks_dir: '%kernel.project_dir%/banks'
     # The git-ignored private packs (one sub-folder each); the import skips the folder when it is missing.
     app.private_banks_dir: '%kernel.project_dir%/banks-private'
+    # One study path per certification (<code>.yml), shown on the roadmap page.
+    app.roadmaps_dir: '%kernel.project_dir%/roadmaps'
     # app:db:backup writes here unless --dir names another folder.
     app.backup_dir: '%env(resolve:BACKUP_DIR)%'
     # The stats group by ISO weeks of this zone; the database stores UTC.

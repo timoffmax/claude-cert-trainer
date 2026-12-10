@@ -90,11 +90,11 @@ final class DashboardControllerTest extends WebTestCase
         self::assertSame([AttemptMode::Training->value, AttemptStatus::Active->value, 10], [$attempt['mode'], $attempt['status'], $attempt['length']]);
     }
 
-    public function testTrainingStartPostsOnlyTheModeAndTheLengthSoTheRunTakesEveryDomain(): void
+    public function testTrainingStartPostsOnlyTheCertificationTheModeAndTheLengthSoTheRunTakesEveryDomain(): void
     {
         $crawler = $this->client->request('GET', '/');
-        self::assertSame(['_token', 'mode', 'length'], $crawler->filter('.next-step form.training-start input')->extract(['name']));
-        self::assertSame(['training', '10'], $crawler->filter('.next-step form.training-start input:not([name="_token"])')->extract(['value']));
+        self::assertSame(['_token', 'certification', 'mode', 'length'], $crawler->filter('.next-step form.training-start input')->extract(['name']));
+        self::assertSame(['ccar-f', 'training', '10'], $crawler->filter('.next-step form.training-start input:not([name="_token"])')->extract(['value']));
 
         $this->client->submit($crawler->filter('.next-step form')->form());
 

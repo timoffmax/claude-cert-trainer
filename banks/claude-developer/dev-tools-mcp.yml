@@ -1,0 +1,519 @@
+categories:
+  - name: "8.1 Tool design and response shaping"
+    questions:
+      - id: "D8O1-01"
+        type: "single"
+        question: "A support agent on the Messages API has two tools, `search_orders` and `search_invoices`. They call different backends and take different parameters. Both descriptions are the same single sentence: \"Searches records.\" In the logs, Claude calls `search_invoices` for about 30% of the questions about order delivery. Which change is the most effective first step?"
+        answers:
+          - { value: "Add `strict: true` to both tool definitions so that every call matches its input schema", correct: false }
+          - { value: "Add an `input_examples` array with three sample calls to each of the two tool definitions", correct: false }
+          - { value: "Rewrite each description to say what the tool returns, when to use it and when not to use it", correct: true }
+          - { value: "Lower the sampling temperature so that the choice between the two tools becomes stable", correct: false }
+        explanation: >-
+          Claude chooses a tool from its description, and the documentation names detailed descriptions (what the
+          tool does, when to use it and when not, what it returns) as by far the most important factor in tool
+          performance. `strict: true` guarantees the shape of the input, not the choice of the tool; `input_examples`
+          show how to fill a complex input and come second to the description; a lower temperature makes the same
+          wrong choice more repeatable.
+        documentation: "https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools"
+      - id: "D8O1-02"
+        type: "single"
+        question: "A `get_payment_status` client tool calls a payment provider. When the provider answers with HTTP 429, the tool handler returns an empty string as the result. Claude then tells the customer that no payment exists. The provider sends a `Retry-After: 60` header with each 429 response, and the team wants Claude to tell the customer when to try again. Which change fixes this?"
+        answers:
+          - { value: "Return a `tool_result` with `is_error: true` and a text that names the rate limit and the 60-second wait", correct: true }
+          - { value: "Return a `tool_result` with `is_error: true` and the content `failed`, so that the model sees the failure", correct: false }
+          - { value: "Let the exception leave the handler so that the agent loop stops and the customer sees a general error", correct: false }
+          - { value: "Add a system prompt rule that an empty tool result never means that the record does not exist", correct: false }
+        explanation: >-
+          A failed client tool call is reported with a `tool_result` block that has `is_error: true`, and the content
+          should say what went wrong and what to try next, so that Claude can wait, retry or inform the user instead
+          of guessing. A generic `failed`, even with the flag, gives the model nothing to act on and no wait time to
+          pass on; an exception that ends the loop drops a conversation that a short wait would have saved; a prompt
+          rule leaves the model without the cause of the failure.
+        documentation: "https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls"
+      - id: "D8O1-03"
+        type: "single"
+        question: "A `get_customer` tool returns the raw record of the CRM system: about 14,000 tokens of JSON with audit fields, image URLs in several sizes and internal numeric keys. The agent only needs the customer name, the plan and the open tickets to decide its next step. After a few calls the agent starts to miss facts from earlier turns. Which change addresses the root cause?"
+        answers:
+          - { value: "Move the agent to a model with a larger context window and keep the tool response as it is", correct: false }
+          - { value: "Tell the model in the tool description to ignore every field that it does not need for the task", correct: false }
+          - { value: "Enable compaction so that the earlier CRM records are replaced with a summary of the turns", correct: false }
+          - { value: "Return only the fields the agent reasons about, with names and stable semantic identifiers", correct: true }
+        explanation: >-
+          The tool response itself is the problem: the guidance is to return only high-signal information and
+          semantic, stable identifiers, because bloated responses waste context and make it harder for Claude to find
+          what matters. A larger window still fills with noise on every call; an instruction to ignore fields does not
+          remove their tokens; compaction treats the symptom after the context is already spent.
+        documentation: "https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools"
+      - id: "D8O1-04"
+        type: "single"
+        question: "A `search_logs` tool returns every matching log line. A query for `error` over one day produced a result of about 80,000 tokens, and the agent lost track of its task. Most investigations need fewer than 50 lines, but a few need more lines from a narrower time range. Which tool design fits these facts best?"
+        answers:
+          - { value: "Return all lines and raise `max_tokens` on the request so that the large result fits in the turn", correct: false }
+          - { value: "Add filter and page parameters with a small default limit, and say in a truncated result how to narrow it", correct: true }
+          - { value: "Send every result to a second model call that writes a summary, and return only that summary", correct: false }
+          - { value: "Cut every result after a fixed number of characters and return the first part without a notice", correct: false }
+        explanation: >-
+          The guidance for token-efficient tools is pagination, range selection, filtering and truncation with
+          sensible defaults, plus a truncation message that steers the agent to a more targeted call. `max_tokens`
+          limits the output of the model, not the input a tool result adds; a summary by a second model on every call
+          adds cost and latency and can drop the line that matters; a silent cut hides from the agent that more data
+          exists.
+        documentation: "https://www.anthropic.com/engineering/writing-tools-for-agents"
+      - id: "D8O1-05"
+        type: "single"
+        question: |
+          An agent loop worked with custom tools only. After the team added the web search tool, the second request of some conversations fails with a 400 error. The loop holds this code:
+          ```
+          results = []
+          for block in response.content:
+              if block.type in ("tool_use", "server_tool_use"):
+                  output = run_local(block.name, block.input)
+                  results.append({"type": "tool_result",
+                                  "tool_use_id": block.id,
+                                  "content": output})
+          ```
+          Which change fixes the loop?
+        answers:
+          - { value: "Return `tool_result` blocks only for `tool_use` blocks and pass the assistant content back unchanged", correct: true }
+          - { value: "Return an empty `tool_result` for each `server_tool_use` block so that every call id has an answer", correct: false }
+          - { value: "Remove the `server_tool_use` blocks from the assistant message before the next request is sent", correct: false }
+          - { value: "Set `is_error: true` on the `tool_result` for a `server_tool_use` block that has no local handler", correct: false }
+        explanation: >-
+          Server tools run on Anthropic's infrastructure: the API produces their result blocks, and the application
+          never constructs a `tool_result` for a `server_tool_use` id. Only client `tool_use` blocks are answered by
+          the application. An empty or error `tool_result` for a server tool id is still a result the API rejects, and
+          editing the assistant message breaks the history that must go back unchanged.
+        documentation: "https://platform.claude.com/docs/en/agents-and-tools/tool-use/how-tool-use-works"
+      - id: "D8O1-06"
+        type: "single"
+        question: "A team builds an assistant on the Messages API that must read stock levels from an inventory database. The database accepts connections only from inside the company's private network, and its credentials must not leave that network. The application server runs inside the same network. Which execution side fits this tool?"
+        answers:
+          - { value: "The code execution server tool, with the database credentials placed in the system prompt", correct: false }
+          - { value: "The MCP connector in the request, pointed at the internal host name of the database server", correct: false }
+          - { value: "The web fetch server tool, called with the internal URL of the inventory database service", correct: false }
+          - { value: "A user-defined client tool whose handler runs in the application and queries the database", correct: true }
+        explanation: >-
+          A user-defined tool is client-executed: Claude only emits a `tool_use` block, the application runs the query
+          inside the network, and Claude sees the schema and the result but never the implementation or the
+          credentials. Server tools such as code execution and web fetch run on Anthropic's infrastructure, outside
+          the private network, and credentials in a prompt leave the network; the MCP connector also connects from
+          Anthropic's side, so it cannot reach a host that has no public address.
+        documentation: "https://platform.claude.com/docs/en/agents-and-tools/tool-use/how-tool-use-works"
+      - id: "D8O1-07"
+        type: "single"
+        question: "A back-office agent runs in a manual tool loop on the Messages API. Every `issue_refund` call is shown to a human operator before the application runs it. The operator rejects one call, because the amount is too high. The conversation must go on so that Claude can propose another solution. What does the application send next?"
+        answers:
+          - { value: "A user message with a plain `text` block that says the refund was rejected, without a `tool_result`", correct: false }
+          - { value: "A `tool_result` for that call with `is_error: true` and a short text that gives the operator's reason", correct: true }
+          - { value: "The same history with the `tool_use` block removed from the assistant message of the last turn", correct: false }
+          - { value: "A `tool_result` for that call with empty content and no error flag, so that the pairing rule is met", correct: false }
+        explanation: >-
+          Every `tool_use` block must be answered by a `tool_result` in the next user message; for a call the
+          application chose not to run, the documented pattern is a `tool_result` with `is_error: true` and a brief
+          explanation, which Claude then uses to adapt. A text block without the `tool_result` breaks the pairing rule
+          and the request fails; an edited assistant message falsifies the history; an empty result without the flag
+          reads as a refund that ran without output, so Claude does not learn that it was rejected or why.
+        documentation: "https://platform.claude.com/docs/en/agents-and-tools/tool-use/parallel-tool-use"
+      - id: "D8O1-08"
+        type: "single"
+        question: |
+          An Agent SDK application must ask a human before each refund. The callback below prints nothing for refund calls, and the refunds run at once. Other tools of the same server, which are not in the list, do reach the callback.
+          ```
+          options: {
+            mcpServers: { billing: billingServer },
+            allowedTools: ["mcp__billing__issue_refund"],
+            permissionMode: "default",
+            canUseTool: async (toolName, input) => {
+              console.log(`approve ${toolName}?`);
+              return askOperator(toolName, input);
+            }
+          }
+          ```
+          What is the cause?
+        answers:
+          - { value: "The `default` permission mode approves every MCP tool before the callback is consulted", correct: false }
+          - { value: "The callback runs only for built-in tools, and tools of an in-process MCP server skip it", correct: false }
+          - { value: "The allow rule for the tool approves each call at an earlier step, so the callback is never called", correct: true }
+          - { value: "The tool name in the list lacks the `tool` segment, so the rule matches no call and is ignored", correct: false }
+        explanation: >-
+          Permissions are evaluated in order: hooks, deny rules, ask rules, permission mode, allow rules, and only
+          then `canUseTool`. An entry in `allowedTools` pre-approves the tool, so its calls never reach the callback;
+          remove the entry to let them fall through. The `default` mode has no mode-based auto-approvals; the callback
+          does receive calls to MCP tools; `mcp__{server}__{tool}` is the correct name format, and the rule clearly
+          matches because the refunds run.
+        documentation: "https://code.claude.com/docs/en/agent-sdk/permissions#how-permissions-are-evaluated"
+      - id: "D8O1-09"
+        type: "single"
+        question: "An operations agent on the Messages API sends 140 tool definitions from five integrations with every request. The definitions take about 60,000 input tokens, and Claude often picks a similar tool of the wrong integration. Four tools account for most of the calls; the others are needed only now and then. Which change addresses both problems?"
+        answers:
+          - { value: "Add the tool search tool, set `defer_loading: true` on the rare tools and keep the four common tools loaded", correct: true }
+          - { value: "Add the tool search tool and set `defer_loading: true` on every entry of the `tools` array, the search tool too", correct: false }
+          - { value: "Put a `cache_control` breakpoint on the last tool definition so that the 140 definitions are read from cache", correct: false }
+          - { value: "Shorten each of the 140 tool descriptions to one short sentence so that the definitions use fewer tokens", correct: false }
+        explanation: >-
+          With tool search, deferred definitions stay out of the context until Claude searches for them, which cuts
+          the token load and keeps selection accurate; the documentation advises to keep the 3-5 most used tools
+          non-deferred. A request in which every tool is deferred fails with a 400 error, because at least one tool
+          must stay loaded. Caching lowers the cost of the definitions, but all 140 still sit in the context and
+          confuse the selection; one-line descriptions make the selection worse.
+        documentation: "https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool"
+      - id: "D8O1-10"
+        type: "multiple"
+        question: "A `create_shipment` tool fails in two ways. First, some calls arrive with `parcels` as the string `\"2\"` in place of an integer, or without the required `warehouse_id`. Second, Claude often sends `2` in the integer parameter `weight` for a parcel of two kilograms, while the handler reads the value as grams. Which two changes to the tool definition fix these failures? (choose 2)"
+        answers:
+          - { value: "Set `strict: true` on the tool and `additionalProperties: false` in its input schema", correct: true }
+          - { value: "Set `disable_parallel_tool_use: true` so that Claude sends one shipment call per turn", correct: false }
+          - { value: "Rename the parameter to `weight_grams` and state the unit in the parameter description", correct: true }
+          - { value: "Raise `max_tokens` so that the model has room to write the complete tool input", correct: false }
+          - { value: "Add a system prompt rule that all numbers in tool inputs are sent as JSON integers", correct: false }
+        explanation: >-
+          Strict tool use constrains sampling to the input schema, so types are always correct and required fields are
+          always present. A wrong value of the right type is a naming problem that no schema check catches: the
+          guidance is to name input parameters unambiguously (`user_id`, not `user`) and to describe the expected
+          input clearly, so the unit belongs in the name and the description. One call per turn changes the number of
+          calls, not their content; `max_tokens` is not the cause, because the inputs are complete but wrong; a prompt
+          rule lowers the error rate but gives no guarantee, which `strict: true` does.
+        documentation: "https://platform.claude.com/docs/en/agents-and-tools/tool-use/strict-tool-use"
+  - name: "8.2 MCP server development and integration"
+    questions:
+      - id: "D8O2-01"
+        type: "single"
+        question: "A developer writes an MCP server in Python that the client starts as a subprocess over the stdio transport. To debug a tool, the developer adds `print()` calls to the handler. From then on, the client reports messages that it cannot parse each time the tool runs. Which change fixes this?"
+        answers:
+          - { value: "Raise the startup timeout of the client so that the server has time to finish its output", correct: false }
+          - { value: "Write the debug lines to `stderr` and keep `stdout` for the JSON-RPC messages of the protocol", correct: true }
+          - { value: "Wrap each debug line in a JSON string so that it has no newline in it when it is printed", correct: false }
+          - { value: "Move the server to the HTTP transport, because a stdio server has no stream that is free for logs", correct: false }
+        explanation: >-
+          On stdio the server writes JSON-RPC messages to `stdout` and must not write anything else there; logging
+          belongs on `stderr`, which the client may capture or ignore. A longer timeout does not remove the invalid
+          lines; a JSON string on `stdout` is still not a valid MCP message; a stdio server has `stderr` for logs, so
+          a move to HTTP is a larger change for a problem that one output stream solves.
+        documentation: "https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/stdio"
+      - id: "D8O2-02"
+        type: "single"
+        question: "A team builds an MCP server that wraps the API of its ticket system. Forty developers in three offices will use it from Claude Code, and an agent service in a cloud region will use it as well. The team wants one running deployment that it can update in one place, without an install on any client machine. Which transport fits?"
+        answers:
+          - { value: "A stdio server published as a package that every developer and the agent service start locally", correct: false }
+          - { value: "A stdio server on a shared host that every client starts through a remote shell connection", correct: false }
+          - { value: "A new server on the older HTTP+SSE transport with separate SSE and POST endpoints", correct: false }
+          - { value: "A remote server on the Streamable HTTP transport with one MCP endpoint behind HTTPS", correct: true }
+        explanation: >-
+          With Streamable HTTP the server is an independent process that handles many client connections through a
+          single MCP endpoint, so one deployment serves every office and the agent service. With stdio each client
+          launches the server as its own subprocess: a package means an install and a process per client machine, and
+          a remote shell still starts one process per client and needs shell access to the host. The HTTP+SSE
+          transport is deprecated, and new implementations should not adopt it.
+        documentation: "https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http"
+      - id: "D8O2-03"
+        type: "single"
+        question: "An MCP server for an incident system already offers tools. The team also wants a fixed \"post-incident review\" instruction set with one argument, the incident id. The user must start it on purpose, for example from the command menu of the client; the model must not start it on its own. Which MCP primitive fits?"
+        answers:
+          - { value: "A prompt with an `incident_id` argument, which the client lists and the user selects", correct: true }
+          - { value: "A tool with an `incident_id` parameter, which returns the instruction text as its result", correct: false }
+          - { value: "A resource with a fixed URI, which holds the instruction text for the client to attach", correct: false }
+          - { value: "A longer description on each tool, which repeats the instruction set for the review", correct: false }
+        explanation: >-
+          Prompts are the user-controlled primitive: the server defines a template with arguments, the client lists it
+          (`prompts/list`) and the user picks it, typically as a slash command; in Claude Code it runs as
+          `/mcp__servername__promptname`. Tools are model-controlled, so the model decides when to call them;
+          resources are application-driven context data and take no arguments at a fixed URI; tool descriptions load
+          for every request and cannot be started by the user.
+        documentation: "https://modelcontextprotocol.io/specification/latest/server/prompts"
+      - id: "D8O2-04"
+        type: "single"
+        question: "An MCP server gives access to a data warehouse with 300 tables. Developers want to attach the column documentation of one table that they choose themselves to their request as read-only context, with an `@` mention in Claude Code. The server must not register 300 separate entries. Which design fits?"
+        answers:
+          - { value: "A tool `get_table_docs` with a `table` parameter, which Claude calls when it needs the columns", correct: false }
+          - { value: "A resource per table with a fixed URI such as `schema://orders`, listed by `resources/list`", correct: false }
+          - { value: "A resource template with a `uriTemplate` such as `schema://{table}`, read with `resources/read`", correct: true }
+          - { value: "One server instruction text that holds the column documentation of all 300 tables", correct: false }
+        explanation: >-
+          Resources are the application-driven primitive for context data, and a resource template exposes a
+          parameterized family of resources through one URI template, so one entry covers all tables; Claude Code
+          references resources with `@server:protocol://resource/path`. A tool is model-controlled: Claude decides when
+          to call it, and the developer cannot attach its output with `@`; a resource per table with a fixed URI
+          registers 300 entries; one instruction text puts all documentation into every session, whether it is needed
+          or not.
+        documentation: "https://modelcontextprotocol.io/specification/latest/server/resources"
+      - id: "D8O2-05"
+        type: "single"
+        question: "An MCP tool `book_flight` receives a well-formed `tools/call` request whose `departure_date` lies in the past. The server developer wants the model to see the reason and to repeat the call with a valid date. How does the server report this failure?"
+        answers:
+          - { value: "As a JSON-RPC error response with the code `-32602` and the message in the `error` object", correct: false }
+          - { value: "As a normal result with `isError: true` and a text content block that explains the valid range", correct: true }
+          - { value: "As a normal result with `isError: false` and the word `error` at the start of the text block", correct: false }
+          - { value: "As an HTTP 400 response of the transport, so that the client stops before the model sees it", correct: false }
+        explanation: >-
+          MCP has two error mechanisms: protocol errors (unknown tool, malformed request) are JSON-RPC errors, and tool
+          execution errors such as input validation or business logic failures go into the tool result with
+          `isError: true`, which clients should pass to the model so that it can correct itself. A `-32602` error is
+          for a request that breaks the protocol and is less likely to reach the model in a usable form; a result
+          without the flag reads as data; an HTTP 400 is a transport failure, not feedback for the model.
+        documentation: "https://modelcontextprotocol.io/specification/latest/server/tools"
+      - id: "D8O2-06"
+        type: "single"
+        question: "A team implements OAuth-based authorization for its remote MCP server according to the MCP specification. A client sends its first request to the MCP endpoint without an access token. Which response lets a conforming client find out where to get a token?"
+        answers:
+          - { value: "HTTP 403 with `error=\"insufficient_scope\"` and the list of the scopes that the request needs", correct: false }
+          - { value: "HTTP 302 with a `Location` header that points to the login page of the authorization server", correct: false }
+          - { value: "HTTP 200 with a tool result that has `isError: true` and a text that asks the user to sign in", correct: false }
+          - { value: "HTTP 401 with a `WWW-Authenticate` header that carries the `resource_metadata` URL of the server", correct: true }
+        explanation: >-
+          The server acts as an OAuth resource server and must implement Protected Resource Metadata: on a request
+          without a valid token it answers 401, and the `WWW-Authenticate` header gives the metadata URL from which
+          the client reads the authorization server and then runs the flow with PKCE. A 403 with `insufficient_scope`
+          is for a valid token that lacks a scope; a redirect of an API call is not the discovery mechanism of the
+          specification; a tool result hides an authorization failure inside the protocol payload.
+        documentation: "https://modelcontextprotocol.io/specification/latest/basic/authorization"
+      - id: "D8O2-07"
+        type: "single"
+        question: "A remote MCP server accepts every bearer token that the company's identity provider has signed, including tokens that were issued for the payroll API. It then forwards the same token in its own calls to a document API. A security review flags this design. Which change does the MCP authorization specification require?"
+        answers:
+          - { value: "Check signature and expiry of each token, and forward it only if its scopes cover the document API", correct: false }
+          - { value: "Reject tokens that were not issued for this server, and call the document API with a separate token", correct: true }
+          - { value: "Validate that each token names this server as audience, and forward that token to the document API", correct: false }
+          - { value: "Check signature and expiry of each token, and validate the `Origin` header of every request as well", correct: false }
+        explanation: >-
+          An MCP server must validate that an access token was issued specifically for it as the intended audience,
+          and it must not pass the client's token through: for an upstream API it acts as an OAuth client and uses a
+          separate token, issued by the upstream authorization server. A scope check before forwarding is still
+          token passthrough and still accepts tokens of other audiences; audience validation alone fixes the first
+          half and keeps the passthrough; `Origin` validation protects against DNS rebinding, not against wrong
+          audiences.
+        documentation: "https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization/security-considerations"
+      - id: "D8O2-08"
+        type: "single"
+        question: |
+          A team shares a stdio MCP server with all developers through the project's `.mcp.json`, which is committed to the repository. A review finds a personal API key in the file:
+          ```
+          {
+            "mcpServers": {
+              "tracker": {
+                "command": "npx",
+                "args": ["-y", "tracker-mcp"],
+                "env": { "TRACKER_API_KEY": "tk_live_9f2c" }
+              }
+            }
+          }
+          ```
+          The server definition must stay shared in the repository, and each developer must use an own key. Which change fits?
+        answers:
+          - { value: "Implement the OAuth authorization flow of the MCP specification in the stdio server", correct: false }
+          - { value: "Remove the server from `.mcp.json` and let each developer add it at local scope with a key", correct: false }
+          - { value: "Set the value to `${TRACKER_API_KEY}` so that it expands from each developer's environment", correct: true }
+          - { value: "Move the key into the project's CLAUDE.md and tell Claude to pass it to the server's tools", correct: false }
+        explanation: >-
+          Claude Code expands `${VAR}` and `${VAR:-default}` in the `command`, `args`, `env`, `url` and `headers` of
+          `.mcp.json`, so the file stays shared and the secret comes from each developer's environment; this matches
+          the specification, in which a stdio server takes credentials from the environment. The OAuth flow of the
+          specification is for HTTP transports; local scope removes the shared definition; a key in CLAUDE.md is
+          still committed and also lands in the model's context.
+        documentation: "https://code.claude.com/docs/en/mcp"
+      - id: "D8O2-09"
+        type: "single"
+        question: |
+          A read-only assistant on the Messages API connects to a calendar MCP server that offers 30 tools, among them `delete_event`. Claude must only be able to call `search_events` and `list_events`. The request holds:
+          ```
+          "mcp_servers": [
+            { "type": "url", "name": "cal",
+              "url": "https://mcp.example.com/mcp",
+              "authorization_token": "TOKEN" }
+          ],
+          "tools": [
+            { "type": "mcp_toolset", "mcp_server_name": "cal" }
+          ]
+          ```
+          Which change limits Claude to the two tools?
+        answers:
+          - { value: "Add `allowed_tools` with the two tool names to the server entry in the `mcp_servers` array", correct: false }
+          - { value: "Set `default_config.enabled` to `false` in the toolset and enable the two tools in its `configs`", correct: true }
+          - { value: "Set `defer_loading` to `true` in the `default_config` of the toolset for all tools of the server", correct: false }
+          - { value: "Name the two permitted tools in the system prompt and forbid every other tool of the server", correct: false }
+        explanation: >-
+          Tool configuration lives in the `mcp_toolset` entry: `default_config` with `enabled: false` turns all tools
+          of the server off, and entries in `configs` override it for the tools that stay enabled, which is the
+          documented allowlist pattern. An allowed-tools list inside the server definition belongs to the deprecated
+          version of the connector; `defer_loading` only delays when a definition is loaded, and Claude can still find
+          and call the tool; a prompt rule is not a guarantee.
+        documentation: "https://platform.claude.com/docs/en/agents-and-tools/mcp-connector"
+      - id: "D8O2-10"
+        type: "multiple"
+        question: "A developer tool starts an MCP server with the Streamable HTTP transport on each developer's workstation. A security review asks which protections the MCP specification names for this transport, so that a website in the developer's browser cannot reach the server. Which three measures does the specification name? (choose 3)"
+        answers:
+          - { value: "Validate the `Origin` header of incoming requests and answer an invalid one with HTTP 403", correct: true }
+          - { value: "Mark every tool with `destructiveHint: false` so that clients treat the server as safe", correct: false }
+          - { value: "Bind the server to 127.0.0.1 only, and not to all network interfaces of the workstation", correct: true }
+          - { value: "Accept the access token as a query parameter for clients that cannot set request headers", correct: false }
+          - { value: "Implement proper authentication for all connections to the MCP endpoint of the server", correct: true }
+        explanation: >-
+          For Streamable HTTP the specification requires servers to validate the `Origin` header (403 when it is
+          invalid) to prevent DNS rebinding, and says that a locally running server should bind only to localhost and
+          should implement authentication for all connections; without these a remote website could talk to a local
+          server. Tool annotations are untrusted hints and protect nothing; access tokens must not be sent in the URI
+          query string.
+        documentation: "https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http"
+  - name: "8.3 Capability mechanism selection"
+    questions:
+      - id: "D8O3-01"
+        type: "single"
+        question: "A two-person team ships a Messages API assistant that must answer questions about events from the last few days and show its sources. The team has no backend service besides one thin request handler and does not want to write or operate any execution code for this feature. Which mechanism fits these constraints?"
+        answers:
+          - { value: "Define a custom `search_news` tool and run a search API call in the handler for each `tool_use` block", correct: false }
+          - { value: "Enable the web search server tool in the `tools` array and read the cited results from the response", correct: true }
+          - { value: "Upload a custom Skill whose bundled script queries a news site from the code execution container", correct: false }
+          - { value: "Build and host an MCP server with a search tool, then attach it to each request by its URL", correct: false }
+        explanation: >-
+          Server tools such as web search run on Anthropic's infrastructure: the team only enables the tool and reads the
+          final answer with its cited sources, with no handler code and no `tool_result` to construct. A custom client tool
+          makes the application run every call and drive the loop, which is the code the team wants to avoid. Skills on the
+          Claude API run in a container without network access, so the script cannot reach a news site. An own MCP server is
+          one more service to build, host and maintain for a capability that already exists as a server tool.
+        documentation: "https://platform.claude.com/docs/en/agents-and-tools/tool-use/how-tool-use-works"
+      - id: "D8O3-02"
+        type: "single"
+        question: "A team builds a coding agent on the Messages API. The agent must run shell commands inside the team's build container, which sits on a private network with no inbound access from the internet. A first prototype with a self-designed `run_cmd` tool works, but Claude often formats calls badly and recovers poorly from command errors. Which mechanism should the team select?"
+        answers:
+          - { value: "The code execution server tool, because its sandbox can run the same Bash commands", correct: false }
+          - { value: "The MCP connector, with the build container registered as a server in `mcp_servers`", correct: false }
+          - { value: "A custom Skill that describes the correct call format for the `run_cmd` tool", correct: false }
+          - { value: "The Anthropic-schema `bash` tool, with the application executing each call in the container", correct: true }
+        explanation: >-
+          The Anthropic-schema `bash` tool is a client tool: the schema is trained-in, so Claude calls it more reliably and
+          recovers from errors better than with a custom equivalent, while the application still executes each call where
+          the capability must live, in the private container. The code execution server tool runs in a sandbox on
+          Anthropic's infrastructure and cannot reach that container. The MCP connector needs a server that is publicly
+          exposed over HTTP, which the private network rules out. A Skill adds instructions and leaves the weaker custom
+          schema in place.
+        documentation: "https://platform.claude.com/docs/en/agents-and-tools/tool-use/how-tool-use-works"
+      - id: "D8O3-03"
+        type: "single"
+        question: "A custom Skill holds a quoting procedure and a script `get_price.py`, which calls a public pricing REST API and uses only the standard library. In Claude Code on a developer laptop the Skill works. After the team uploads the same folder for its Messages API product, Claude finds and runs the script there, but every run ends with a connection error. What is the most likely cause?"
+        answers:
+          - { value: "Skills on the API run in the code execution container, which has no network access", correct: true }
+          - { value: "Skills on the API load only `SKILL.md`, so the bundled script is missing in the container", correct: false }
+          - { value: "Skills on the API need a `pip install` step in `SKILL.md` before a script can open a socket", correct: false }
+          - { value: "Skills on the API trigger from the `description`, which is too vague to start the script", correct: false }
+        explanation: >-
+          The runtime of a Skill depends on the surface: on the Claude API a Skill runs in a sandboxed container with
+          no network access, so it cannot make external API calls, while a Claude Code Skill has the network access of
+          the user's computer. Bundled scripts are part of an uploaded Skill, and the stem says that the script runs;
+          runtime package installation is not available in that container and would not open the network; the
+          description decides whether the Skill triggers, and here it did trigger.
+        documentation: "https://platform.claude.com/docs/en/agents-and-tools/agent-skills/overview#runtime-environment-constraints"
+      - id: "D8O3-04"
+        type: "single"
+        question: "A developer has an MCP server that starts as a local stdio process and offers tools and prompts. The developer wants to use it from a Messages API application by listing it in the `mcp_servers` request parameter. What should the developer expect?"
+        answers:
+          - { value: "The connector starts the stdio command in a sandbox on Anthropic's side and passes tools and prompts to Claude", correct: false }
+          - { value: "The connector accepts the server once its `type` is `stdio`, but then passes only its prompts to Claude", correct: false }
+          - { value: "The connector cannot reach it, since it needs a public `https://` URL, and it passes only tools in any case", correct: true }
+          - { value: "The connector cannot start the process, but it accepts an `http://localhost` URL for it and passes tools and prompts", correct: false }
+        explanation: >-
+          The MCP connector connects only to servers that are publicly exposed over HTTP (the `url` must start with
+          `https://`, and `url` is the only supported `type`), and of the MCP feature set it supports only tool calls. For a
+          local stdio server, or for prompts and resources, the application manages its own MCP client connection, for which
+          the SDK has client-side helpers. Anthropic does not start local commands for the connector, there is no `stdio`
+          type, and a plain `http://` or local address does not meet the `https://` rule and would still not add prompts.
+        documentation: "https://platform.claude.com/docs/en/agents-and-tools/mcp-connector#limitations"
+      - id: "D8O3-05"
+        type: "single"
+        question: "Developers in one repository paste the same 40-line release procedure into Claude Code about twice a month. Claude must use judgment in several steps, for example to decide which changelog entries matter. The project `CLAUDE.md` already has about 190 lines, and the procedure touches no system that Claude Code cannot already reach. Where should the procedure live?"
+        answers:
+          - { value: "In the project `CLAUDE.md`, so that every session starts with the procedure in context", correct: false }
+          - { value: "In an MCP server with a `run_release` tool that returns the procedure text to Claude", correct: false }
+          - { value: "In a `SessionStart` hook that prints the procedure into the conversation at each start", correct: false }
+          - { value: "In a project skill at `.claude/skills/release/SKILL.md` that is committed to the repository", correct: true }
+        explanation: >-
+          A skill holds a repeatable procedure that loads on demand: only its description costs context until someone runs
+          `/release` or Claude matches it, and a committed project skill is shared with the team. `CLAUDE.md` loads in every
+          session and should stay under about 200 lines, so a procedure used twice a month does not belong there. MCP
+          connects Claude to external services, and here there is none, so a server would only be extra code to maintain.
+          A `SessionStart` hook would add the text to every session, with the same context cost as `CLAUDE.md`.
+        documentation: "https://code.claude.com/docs/en/features-overview"
+      - id: "D8O3-06"
+        type: "single"
+        question: "A two-person team builds an Agent SDK service that must search and create issues in a hosted issue tracker. The vendor of the tracker publishes and operates a remote MCP server for its product and gives the team a URL and an access token. The vendor changes its REST API often, and the team does not want to maintain integration code. Which mechanism fits?"
+        answers:
+          - { value: "Write a Skill with `curl` examples for the REST API, which Claude runs through the Bash tool", correct: false }
+          - { value: "Add the vendor's server to `mcpServers` with `type: \"http\"`, its URL and an `Authorization` header", correct: true }
+          - { value: "Write `tool()` handlers in the service that wrap the search and create endpoints of the REST API", correct: false }
+          - { value: "Let Claude read and submit the tracker's web pages with the built-in web fetch tool of the SDK", correct: false }
+        explanation: >-
+          With MCP the agent connects to another service without custom tool implementations: the Agent SDK takes a
+          remote server as an `mcpServers` entry with `type: "http"`, a `url` and `headers`, and the vendor, who owns
+          the API, keeps the tools current. Own `tool()` handlers and a Skill with `curl` examples are both
+          integration code that the team must change with every API change, and the Skill also puts the token into
+          shell commands. A page fetch tool reads content; it offers no reliable, authenticated create operation.
+        documentation: "https://code.claude.com/docs/en/agent-sdk/mcp"
+      - id: "D8O3-07"
+        type: "single"
+        question: |
+          A Python service built on the Agent SDK keeps a live order cache in the memory of its own process. Claude must be able to read one order from this cache. No other application needs this capability, and the team wants nothing extra to deploy. A developer proposes this:
+          ```
+          @tool("get_order", "Read one order from the live cache", {"order_id": str})
+          async def get_order(args):
+              order = ORDER_CACHE[args["order_id"]]
+              return {"content": [{"type": "text", "text": order.to_json()}]}
+          ```
+          How should this function be made available to Claude?
+        answers:
+          - { value: "Wrap it with `create_sdk_mcp_server` and pass that server in `mcp_servers`, so it runs in the service's process", correct: true }
+          - { value: "Move it into a standalone stdio MCP server script and register the launch command in `mcp_servers`", correct: false }
+          - { value: "Put it in a Skill script and let Claude run the script with the built-in Bash tool when needed", correct: false }
+          - { value: "Publish it behind an HTTPS endpoint and let Claude call that endpoint with the built-in web fetch tool", correct: false }
+        explanation: >-
+          The Agent SDK defines custom tools with `@tool` and serves them through `create_sdk_mcp_server`; that server runs
+          in-process inside the application, so the handler can read `ORDER_CACHE` directly and nothing else is deployed.
+          A standalone stdio server is a separate process that cannot see the service's memory. A Skill script that Bash
+          runs is also a new process without the cache. An HTTPS endpoint adds a public surface and a deployment for a
+          capability that only this one application uses.
+        documentation: "https://code.claude.com/docs/en/agent-sdk/custom-tools"
+      - id: "D8O3-08"
+        type: "single"
+        question: "A team wrote a custom Skill in `.claude/skills/contract-review/` and uses it daily in Claude Code. The team now builds a Messages API product and expects Claude to use the same Skill there. What does the team have to do?"
+        answers:
+          - { value: "Nothing more, because project Skills sync to the API workspace once the repository is connected", correct: false }
+          - { value: "Upload the Skill folder in the claude.ai settings, which shares it with the API workspace of the same account", correct: false }
+          - { value: "Upload it through the Skills API and list it in `container.skills`, with the code execution tool enabled", correct: true }
+          - { value: "Send the path of the Skill directory in the `system` parameter so that the API reads it on each request", correct: false }
+        explanation: >-
+          Custom Skills do not sync across surfaces: Claude Code Skills are filesystem-based and separate from the API, so
+          the Skill is uploaded through the `/v1/skills` endpoints and then listed by `type` and `skill_id` in
+          `container.skills`, together with the code execution tool whose container the Skill runs in. No repository sync
+          exists. Skills uploaded to claude.ai must be uploaded to the API separately as well. A path in the system prompt
+          is plain text; the API does not read local files.
+        documentation: "https://platform.claude.com/docs/en/agents-and-tools/agent-skills/overview#cross-surface-availability"
+      - id: "D8O3-09"
+        type: "multiple"
+        question: "A team audits how Claude Code discovers each extension of its setup and what the extension adds to the context before it is used. The setup has a project `CLAUDE.md`, six skills, two MCP servers with 90 tools in total and a `PostToolUse` hook that runs a linter. MCP tool search is on, which is the default. Which statements are correct? (choose 3)"
+        answers:
+          - { value: "A skill: its description is in context from the session start, and its full content loads when it is used", correct: true }
+          - { value: "The project `CLAUDE.md`: it stays out of context until a task matches one of the headings in the file", correct: false }
+          - { value: "An MCP server: its tool names load at the session start, and a full schema loads when Claude needs the tool", correct: true }
+          - { value: "The hook: its script and its configuration are in context in every request, so that Claude can start it", correct: false }
+          - { value: "A skill with `disable-model-invocation: true`: nothing of it loads until a user invokes it by name", correct: true }
+        explanation: >-
+          Each feature loads in its own way. Claude matches a task against skill descriptions, which load at the
+          session start, and the full content follows when the skill is used; a user-only skill
+          (`disable-model-invocation: true`) loads nothing until it is invoked. With tool search, MCP tool names load
+          at the start and the full JSON schemas stay deferred until Claude needs a tool. `CLAUDE.md` loads at the
+          session start and is part of every request. A hook runs outside the conversation on its event, without a
+          decision by Claude, and costs no context unless it returns output.
+        documentation: "https://code.claude.com/docs/en/features-overview"
+      - id: "D8O3-10"
+        type: "single"
+        question: "A team connected its analytics database to Claude Code through an MCP server, and the queries run without errors. Claude still joins the wrong tables and ignores the team's rule to filter on the partition column, because the schema has 180 tables with cryptic names. The team's schema notes and query patterns fill about 2,000 lines. Which addition solves this?"
+        answers:
+          - { value: "A second MCP server for the same database that exposes one tool for each of the 180 tables", correct: false }
+          - { value: "An import of the 2,000 lines of schema notes into the project `CLAUDE.md` for every session", correct: false }
+          - { value: "A shell script that replaces the MCP server and lets Claude send SQL through the built-in Bash tool", correct: false }
+          - { value: "A skill that documents the schema and the query patterns, used together with the existing MCP server", correct: true }
+        explanation: >-
+          MCP provides the connection, and a skill teaches Claude how to use it well: the schema and query patterns load on
+          demand when a database task matches the skill description. The connection already works, so another server or
+          180 tools adds definitions without adding the missing knowledge. `CLAUDE.md` loads in every session and should
+          stay under about 200 lines, so 2,000 lines of reference material cost context in every request. A shell script
+          only swaps the transport and loses the purpose-built tools while the knowledge gap stays.
+        documentation: "https://code.claude.com/docs/en/features-overview"

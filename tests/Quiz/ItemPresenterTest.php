@@ -15,6 +15,7 @@ use App\Entity\User;
 use App\Enum\AttemptMode;
 use App\Enum\AttemptStatus;
 use App\Enum\Bank;
+use App\Enum\Certification;
 use App\Enum\CheckVerdict;
 use App\Enum\ExamTopic;
 use App\Enum\FixStatus;
@@ -302,7 +303,7 @@ final class ItemPresenterTest extends TestCase
 
     private function attemptOf(AttemptMode $mode): Attempt
     {
-        return new Attempt(new User('tester', 'hash', mustChangePassword: false, createdAt: $this->now), $mode, [1], 1, $this->now, null);
+        return new Attempt(new User('tester', 'hash', mustChangePassword: false, createdAt: $this->now), $mode, Certification::ClaudeArchitect, [1], 1, $this->now, null);
     }
 
     /**

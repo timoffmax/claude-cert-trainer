@@ -10,6 +10,7 @@ use App\Entity\Question;
 use App\Entity\QuestionFix;
 use App\Entity\User;
 use App\Enum\Bank;
+use App\Enum\Certification;
 use App\Enum\CheckVerdict;
 use App\Enum\EvidenceKind;
 use App\Enum\ExamTopic;
@@ -126,15 +127,90 @@ final class QuestionControllerTest extends WebTestCase
         self::assertStringNotContainsStringIgnoringCase('track', $crawler->filter('main')->text());
     }
 
+    public function testListShowsOnlyTheQuestionsBanksAndDomainsOfTheUsersCertification(): void
+    {
+        $this->questions['dev'] = $this->makeQuestion('dev', text: 'Which field holds the parameters of a tool?', examTopic: ExamTopic::DevToolsMcp);
+        $this->questions['dev-private'] = $this->makeQuestion('dev-private', bank: Bank::Private, examTopic: ExamTopic::DevClaudeCode);
+        $this->entityManager->persist($this->questions['dev']);
+        $this->entityManager->persist($this->questions['dev-private']);
+        $this->entityManager->flush();
+
+        self::assertSame(['form', 'percent', 'cache', 'explained'], $this->listedKeys('/questions'));
+        self::assertSame(['form', 'percent', 'cache', 'explained'], $this->listedKeys('/questions?bank=claude-developer'));
+        self::assertSame(['form', 'percent', 'cache', 'explained'], $this->listedKeys('/questions?topic=dev_tools_mcp'));
+        self::assertSame([], $this->listedKeys('/questions?q=parameters'));
+
+        $this->client->loginUser($this->testUser($this->entityManager, 'developer', certification: Certification::ClaudeDeveloper));
+        $crawler = $this->client->request('GET', '/questions');
+
+        self::assertSame(['', 'claude-developer', 'private'], $crawler->filter('select[name="bank"] option')->extract(['value']));
+        $domains = $crawler->filter('select[name="topic"] option')->each(static fn (Crawler $option): string => $option->text());
+        self::assertSame(
+            [
+                'Any',
+                'Agents and Workflows',
+                'Applications and Integration',
+                'Claude Code',
+                'Eval, Testing, and Debugging',
+                'Model Selection and Optimization',
+                'Prompt and Context Engineering',
+                'Security and Safety',
+                'Tools and MCP',
+            ],
+            $domains,
+        );
+        self::assertSelectorTextContains('.certification-note', 'Developer - Foundations (CCDV-F)');
+        self::assertSame(['dev', 'dev-private'], $this->listedKeys('/questions'));
+        self::assertSame(['dev-private'], $this->listedKeys('/questions?bank=private'));
+        self::assertSame(['dev'], $this->listedKeys('/questions?topic=dev_tools_mcp'));
+        self::assertSame(['dev', 'dev-private'], $this->listedKeys('/questions?topic=prompt_engineering'));
+        self::assertSame(['dev', 'dev-private'], $this->listedKeys('/questions?bank=claude-architect'));
+    }
+
+    public function testNeedsReviewListsOnlyTheFixesOfTheUsersCertification(): void
+    {
+        $this->questions['dev'] = $this->makeQuestion('dev', text: 'Which field holds the parameters of a tool?', examTopic: ExamTopic::DevToolsMcp);
+        $this->entityManager->persist($this->questions['dev']);
+        $this->entityManager->flush();
+        $this->storeFix('form', FixStatus::Disputed, []);
+        $this->storeFix('dev', FixStatus::Disputed, []);
+        $this->connection->executeStatement("UPDATE question_fix SET based_on_hash = 'old'");
+
+        $crawler = $this->client->request('GET', '/questions');
+
+        self::assertCount(1, $crawler->filter('.needs-review .stale-fixes li'));
+        self::assertStringContainsString('Which class builds a form?', $crawler->filter('.needs-review')->text());
+
+        $this->client->loginUser($this->testUser($this->entityManager, 'developer', certification: Certification::ClaudeDeveloper));
+        $crawler = $this->client->request('GET', '/questions');
+
+        self::assertCount(1, $crawler->filter('.needs-review .stale-fixes li'));
+        self::assertStringContainsString('Which field holds the parameters of a tool?', $crawler->filter('.needs-review')->text());
+    }
+
+    public function testQuestionPageOfTheOtherCertificationOpensAndNamesItsCertification(): void
+    {
+        $this->questions['dev'] = $this->makeQuestion('dev', examTopic: ExamTopic::DevToolsMcp);
+        $this->entityManager->persist($this->questions['dev']);
+        $this->entityManager->flush();
+
+        $this->client->request('GET', "/questions/{$this->id('dev')}");
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextSame('.question-certification', 'Developer - Foundations (CCDV-F)');
+        $this->client->request('GET', "/questions/{$this->id('form')}");
+        self::assertSelectorTextSame('.question-certification', 'Architect - Foundations (CCAR-F)');
+    }
+
     public function testQuestionPageShowsTheBankTheTaskStatementAndTheDomainAndPrintsNoTrack(): void
     {
         $crawler = $this->client->request('GET', "/questions/{$this->id('cache')}");
 
         self::assertResponseIsSuccessful();
         $terms = $crawler->filter('dl.attempt-summary dt')->each(static fn (Crawler $term): string => $term->text());
-        self::assertSame(['Bank', 'Category', 'Domain', 'Relevance', 'Stable key', 'Your past answers'], $terms);
+        self::assertSame(['Certification', 'Bank', 'Category', 'Domain', 'Relevance', 'Stable key', 'Your past answers'], $terms);
         $values = $crawler->filter('dl.attempt-summary dd')->each(static fn (Crawler $value): string => $value->text());
-        self::assertSame(['private', '4.2 Prompt caching', 'Prompt Engineering & Structured Output', 'legacy', 'private:cache', '0'], $values);
+        self::assertSame(['Architect - Foundations (CCAR-F)', 'private', '4.2 Prompt caching', 'Prompt Engineering & Structured Output', 'legacy', 'private:cache', '0'], $values);
         self::assertStringNotContainsStringIgnoringCase('track', $crawler->filter('main')->text());
     }
 

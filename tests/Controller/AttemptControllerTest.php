@@ -9,6 +9,7 @@ use App\Entity\AttemptItem;
 use App\Entity\Question;
 use App\Enum\AttemptMode;
 use App\Enum\AttemptStatus;
+use App\Enum\Certification;
 use App\Enum\ExamTopic;
 use App\Enum\FixStatus;
 use App\Fix\FixInput;
@@ -192,7 +193,7 @@ final class AttemptControllerTest extends WebTestCase
         $domains = $list->filter('tr.attempt-row td[data-label="Domains"]')->each(static fn (Crawler $cell): string => $cell->text());
         self::assertSame(['Tool Design & MCP Integration, Context Management & Reliability', 'All'], $domains);
         $terms = $pickedPage->filter('dl.attempt-summary dt')->each(static fn (Crawler $term): string => $term->text());
-        self::assertSame(['Mode', 'Domains', 'Started', 'Ended', 'Status', 'Score'], $terms);
+        self::assertSame(['Certification', 'Mode', 'Domains', 'Started', 'Ended', 'Status', 'Score'], $terms);
         self::assertSame('Tool Design & MCP Integration, Context Management & Reliability', $pickedPage->filter('dl.attempt-summary .attempt-topics')->text());
         self::assertSame('All', $everyDomainPage->filter('dl.attempt-summary .attempt-topics')->text());
     }
@@ -251,7 +252,7 @@ final class AttemptControllerTest extends WebTestCase
     {
         $question = $this->questions['second'];
         $startedAt = new DateTimeImmutable('2026-12-07 09:00:00');
-        $result = new Attempt($this->testUser($this->entityManager), AttemptMode::Training, [(int)$question->getId()], 1, $startedAt, null, topics: $topics);
+        $result = new Attempt($this->testUser($this->entityManager), AttemptMode::Training, Certification::ClaudeArchitect, [(int)$question->getId()], 1, $startedAt, null, topics: $topics);
         new AttemptItem($result, 1, $question, ['second-a', 'second-b', 'second-c', 'second-d']);
         $result->close(AttemptStatus::Finished, $startedAt);
         $this->entityManager->persist($result);

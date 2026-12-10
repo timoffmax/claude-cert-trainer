@@ -6,6 +6,7 @@
 {% block body %}
     <h1>Dashboard</h1>
 
+    {% set pass_mark = certification.passMarkPercent %}
     {% set expired_attempt = (session_attempt ?? open_attempt) %}
     {#- While a quiz is open, its Continue or Resume is the one primary button; the starts below close it. -#}
     {% set has_open_quiz = (expired_attempt and (not expired_attempt.isExpiredAt(now))) %}
@@ -15,7 +16,8 @@
         <section class="card active-attempt expired-attempt border-error-text">
             <h2>Time is up</h2>
             <p class="text-muted">
-                {{ expired_attempt.mode.label }} · {{ expired_attempt.length }} questions
+                {#- An open quiz keeps its own certification; the card names it when another one is selected. -#}
+                {% if expired_attempt.certification is not same as(certification) %}<span class="attempt-certification">{{ expired_attempt.certification.code }}</span> · {% endif %}{{ expired_attempt.mode.label }} · {{ expired_attempt.length }} questions
                 · ended {{ expired_attempt.deadlineAt|date('Y-m-d H:i') }} UTC. Only the answers saved in time count.
             </p>
             <form method="post" action="{{ path('app_quiz_save_expired') }}">
@@ -28,7 +30,7 @@
         <section class="card active-attempt border-accent">
             <h2>Quiz in progress</h2>
             <p class="text-muted">
-                {{ session_attempt.mode.label }} {% include 'attempts/_topics.html.twig' with {attempt: session_attempt} only %}
+                {% if session_attempt.certification is not same as(certification) %}<span class="attempt-certification">{{ session_attempt.certification.code }}</span> · {% endif %}{{ session_attempt.mode.label }} {% include 'attempts/_topics.html.twig' with {attempt: session_attempt} only %}
                 · {{ session_attempt.length }} questions · started {{ session_attempt.startedAt|date('Y-m-d H:i') }} UTC
                 {% if session_attempt.deadlineAt %}
                     · <span class="time-left font-semibold text-text tabular-nums">{% include 'quiz/_time_left.html.twig' with {seconds: session_attempt.secondsLeftAt(now)} only %} left</span>
@@ -48,7 +50,7 @@
         <section class="card active-attempt border-accent">
             <h2>Open quiz</h2>
             <p class="text-muted">
-                {{ open_attempt.mode.label }} {% include 'attempts/_topics.html.twig' with {attempt: open_attempt} only %}
+                {% if open_attempt.certification is not same as(certification) %}<span class="attempt-certification">{{ open_attempt.certification.code }}</span> · {% endif %}{{ open_attempt.mode.label }} {% include 'attempts/_topics.html.twig' with {attempt: open_attempt} only %}
                 · {{ open_attempt.length }} questions · started {{ open_attempt.startedAt|date('Y-m-d H:i') }} UTC
             </p>
             <form method="post" action="{{ path('app_quiz_resume') }}">
@@ -64,13 +66,14 @@
         <h2>Next step</h2>
         {% if next_step.kind.value == 'welcome' %}
             <p class="next-step-text">Welcome. Answer a few questions first: your progress and the next steps show here after your first finished quiz.</p>
-            {% include 'dashboard/_training_start.html.twig' with {fields: training_fields, length: training_length, button_class: start_class} only %}
+            {% include 'dashboard/_training_start.html.twig' with {fields: training_fields, length: training_length, certification: certification, button_class: start_class} only %}
         {% elseif next_step.kind.value == 'review' %}
             <p class="next-step-text">{{ next_step.count }} {{ next_step.count == 1 ? 'question is' : 'questions are' }} due for review. A run asks up to {{ review_length }}, the most overdue first.</p>
             {#- The button names what one run asks: the due count holds one question per text and is cut to the run's length. -#}
             {% set run_count = min(next_step.count, review_length) %}
             <form class="next-step-form" method="post" action="{{ path('app_review_start') }}">
                 <input type="hidden" name="_token" value="{{ csrf_token('review-start') }}">
+                <input type="hidden" name="certification" value="{{ certification.value }}">
                 <button type="submit" class="btn {{ start_class }} w-full sm:w-auto">Review {{ run_count }} due {{ run_count == 1 ? 'question' : 'questions' }}</button>
             </form>
         {% elseif next_step.kind.value == 'drill' %}
@@ -79,14 +82,15 @@
             {% set run_count = min(next_step.count, drill_length) %}
             <form class="next-step-form" method="post" action="{{ path('app_drill') }}">
                 <input type="hidden" name="_token" value="{{ csrf_token('drill-start') }}">
+                <input type="hidden" name="certification" value="{{ certification.value }}">
                 <button type="submit" class="btn {{ start_class }} w-full sm:w-auto">Drill {{ run_count }} weak {{ run_count == 1 ? 'question' : 'questions' }}</button>
             </form>
         {% elseif next_step.kind.value == 'timed-exam' %}
             <p class="next-step-text">No review is due and no question is weak. Take the timed exam: you saw at least {{ exam_min_seen }} questions, and either every domain with enough answers is ready and your last timed exam was not below the pass line, or you closed no timed exam in the last {{ exam_pause_days }} days.</p>
-            {% include 'quiz/_timed_start.html.twig' with {length: timed_exam_length, minutes: timed_exam_minutes, button_class: start_class} only %}
+            {% include 'quiz/_timed_start.html.twig' with {length: certification.examLength, minutes: certification.examMinutes, certification: certification, button_class: start_class} only %}
         {% else %}
             <p class="next-step-text">No review is due and no question is weak. Train on new questions: training asks the questions you did not answer yet first.{% if summary.seenCount < exam_min_seen %} The dashboard does not suggest the timed exam before you saw {{ exam_min_seen }} questions.{% endif %}</p>
-            {% include 'dashboard/_training_start.html.twig' with {fields: training_fields, length: training_length, button_class: start_class} only %}
+            {% include 'dashboard/_training_start.html.twig' with {fields: training_fields, length: training_length, certification: certification, button_class: start_class} only %}
         {% endif %}
     </section>
 
@@ -131,7 +135,7 @@
             <h2>Weakest domains</h2>
             <p class="hint">
                 By the latest answer of each question, for the domains with at least {{ min_questions }} questions answered.
-                An estimate: the real exam passes at {{ pass_score }} of {{ score_scale }} on a scaled score and publishes no percent; the app compares your share of right answers with {{ pass_mark }}%. Practise starts {{ training_length }} training questions of the domain.
+                An estimate: the real exam passes at {{ certification.passScore }} of {{ certification.scoreScale }} on a scaled score and publishes no percent; the app compares your share of right answers with {{ pass_mark }}%. Practise starts {{ training_length }} training questions of the domain.
             </p>
             {% if weakest_topics is empty %}
                 <p class="placeholder mb-0">No domain has {{ min_questions }} answered questions yet.</p>
@@ -157,6 +161,7 @@
                                     <form class="topic-practise" method="post" action="{{ path('app_quiz_practise') }}">
                                         <input type="hidden" name="_token" value="{{ csrf_token('quiz-practise') }}">
                                         <input type="hidden" name="topic" value="{{ row.topic.value }}">
+                                        <input type="hidden" name="certification" value="{{ certification.value }}">
                                         <button type="submit" class="btn btn-secondary">Practise<span class="visually-hidden"> {{ row.topic.label }}</span></button>
                                     </form>
                                 </td>
@@ -176,8 +181,8 @@
         </section>
         <section class="card mb-0 flex flex-col">
             <h2>Exam simulation</h2>
-            <p class="hint mt-0 flex-1">{{ timed_exam_length }} questions against the clock ({{ timed_exam_minutes }} minutes), the length and the time of the real exam, drawn from every domain by the exam weights.</p>
-            {% include 'quiz/_timed_start.html.twig' with {length: timed_exam_length, minutes: timed_exam_minutes, button_class: 'btn-secondary'} only %}
+            <p class="hint mt-0 flex-1">{{ certification.examLength }} questions against the clock ({{ certification.examMinutes }} minutes), the length and the time of the real exam, drawn from every domain by the exam weights.</p>
+            {% include 'quiz/_timed_start.html.twig' with {length: certification.examLength, minutes: certification.examMinutes, certification: certification, button_class: 'btn-secondary'} only %}
         </section>
     </div>
 

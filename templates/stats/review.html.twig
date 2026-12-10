@@ -31,6 +31,7 @@
             {% endif %}
             <form class="review-form flex flex-col gap-3 sm:flex-row sm:items-end" method="post" action="{{ path('app_review_start') }}">
                 <input type="hidden" name="_token" value="{{ csrf_token('review-start') }}">
+                <input type="hidden" name="certification" value="{{ certification.value }}">
                 <label class="grid gap-1 font-medium">Questions ({{ min_length }}-{{ max_length }})
                     <input class="sm:w-28" type="number" name="length" min="{{ min_length }}" max="{{ max_length }}" placeholder="{{ default_length }}">
                 </label>

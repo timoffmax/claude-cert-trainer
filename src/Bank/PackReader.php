@@ -608,7 +608,8 @@ final readonly class PackReader
     {
         $directory = $pack->directory($folders);
         $files = $this->categoriesReader->files($directory);
-        $read = $this->categoriesReader->read($directory);
+        $folderRead = $this->categoriesReader->read($directory);
+        $read = $this->withoutForeignTopics($folderRead, $pack);
         $version = $this->sourceValue($directory, self::VERSION_PATTERN, self::VERSION_LINE);
         $reader = $this->readerFingerprint($pack);
         $checksFile = $this->checkFileReader->publicFile($folders, $pack);
@@ -631,7 +632,35 @@ final readonly class PackReader
     }
 
     /**
-     * Returns the rule hash of a public pack's reader.
+     * Returns the read without the questions of a domain of another certification than the pack's; each one counts
+     * as invalid.
+     *
+     * @param ReaderResult $read
+     * @param Pack $pack
+     *
+     * @return ReaderResult
+     */
+    private function withoutForeignTopics(ReaderResult $read, Pack $pack): ReaderResult
+    {
+        $kept = [];
+        $certification = $pack->certification();
+
+        foreach ($read->questions as $question) {
+            $questionCertification = $question->assignment->topic->certification();
+
+            if ($certification === $questionCertification) {
+                $kept[] = $question;
+            }
+        }
+
+        $foreignCount = count($read->questions) - count($kept);
+        $invalidCount = $read->invalidCount + $foreignCount;
+
+        return new ReaderResult($kept, $read->outOfScopeCount, $invalidCount);
+    }
+
+    /**
+     * Returns the rule hash of a pack's reader.
      *
      * @param Pack $pack
      *
@@ -640,8 +669,8 @@ final readonly class PackReader
     private function readerFingerprint(Pack $pack): string
     {
         return match ($pack) {
-            Pack::ClaudeArchitect => $this->categoriesReader->fingerprint(),
             Pack::Private => $this->privateReaderFingerprint(),
+            default => $this->categoriesReader->fingerprint(),
         };
     }
 }

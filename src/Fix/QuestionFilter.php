@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Fix;
 
 use App\Enum\Bank;
+use App\Enum\Certification;
 use App\Enum\CheckFilter;
 use App\Enum\ExamTopic;
 use App\Enum\FixFilter;
@@ -12,7 +13,8 @@ use App\Enum\Relevance;
 use Symfony\Component\HttpFoundation\InputBag;
 
 /**
- * Holds the questions browser's filters from the query string; an unknown value reads as "any".
+ * Holds the questions browser's filters from the query string, within one certification; an unknown value reads as
+ * "any".
  */
 final readonly class QuestionFilter
 {
@@ -39,8 +41,9 @@ final readonly class QuestionFilter
     private const string PAGE_PATTERN = '/^[1-9]\d{0,5}$/';
 
     /**
-     * Takes the filters; an empty search matches every question.
+     * Takes the filters; an empty search matches every question of the certification.
      *
+     * @param Certification $certification the only certification whose questions the browser lists
      * @param Bank|null $bank
      * @param ExamTopic|null $topic
      * @param Relevance|null $relevance
@@ -51,6 +54,7 @@ final readonly class QuestionFilter
      * @param CheckFilter|null $check
      */
     public function __construct(
+        public Certification $certification,
         public ?Bank $bank,
         public ?ExamTopic $topic,
         public ?Relevance $relevance,
@@ -63,13 +67,14 @@ final readonly class QuestionFilter
     }
 
     /**
-     * Reads the filters from the query string.
+     * Reads the filters from the query string; a bank or a topic of another certification reads as "any".
      *
      * @param InputBag<string> $query
+     * @param Certification $certification
      *
      * @return self
      */
-    public static function fromQuery(InputBag $query): self
+    public static function fromQuery(InputBag $query, Certification $certification): self
     {
         $bankValue = $query->getString(self::FIELD_BANK);
         $topicValue = $query->getString(self::FIELD_TOPIC);
@@ -84,8 +89,11 @@ final readonly class QuestionFilter
         $includesRetired = (true === $retired);
         $pageValue = $query->getString(self::FIELD_PAGE);
         $page = self::FIRST_PAGE;
-        $bank = Bank::tryFrom($bankValue);
-        $topic = ExamTopic::tryFrom($topicValue);
+        $namedBank = Bank::tryFrom($bankValue);
+        $banks = $certification->banks();
+        $isOwnBank = in_array($namedBank, $banks, strict: true);
+        $bank = $isOwnBank ? $namedBank : null;
+        $topic = ExamTopic::tryOf($topicValue, $certification);
         $relevance = Relevance::tryFrom($relevanceValue);
         $fix = FixFilter::tryFrom($fixValue);
         $check = CheckFilter::tryFrom($checkValue);
@@ -95,6 +103,7 @@ final readonly class QuestionFilter
         }
 
         return new self(
+            $certification,
             $bank,
             $topic,
             $relevance,
@@ -116,6 +125,7 @@ final readonly class QuestionFilter
     public function onPage(int $page): self
     {
         return new self(
+            $this->certification,
             $this->bank,
             $this->topic,
             $this->relevance,

@@ -9,6 +9,7 @@
 
     <section class="card">
         <dl class="attempt-summary summary-list">
+            <dt>Certification</dt><dd class="attempt-certification">{{ certification.label }} ({{ certification.code }})</dd>
             <dt>Mode</dt><dd>{{ attempt.mode.label }}</dd>
             <dt>Domains</dt><dd><span class="attempt-topics">{% if attempt.topics is not empty %}{{ attempt.topics|map(topic => topic.label)|join(', ') }}{% elseif attempt.mode.picksDomains() %}All{% else %}–{% endif %}</span>{% if attempt.skipsDoubted %} <span class="doubt-rule">· doubted questions skipped</span>{% endif %}</dd>
             <dt>Started</dt><dd>{{ attempt.startedAt|date('Y-m-d H:i') }} UTC</dd>
@@ -24,9 +25,9 @@
 
         {#- An abandoned attempt does not count: no verdict from its few answers. -#}
         {% if attempt.mode.isExamRun() and attempt.gradedClose and attempt.percent is not null %}
-            {% set is_passing = attempt.percent >= pass_mark_percent %}
+            {% set is_passing = attempt.percent >= certification.passMarkPercent %}
             <p class="pass-line mb-0 rounded-xl border-2 px-4 py-2 font-semibold {{ is_passing ? 'border-correct-line bg-correct-bg text-correct-text' : 'border-error-text bg-error-bg text-error-text' }}">
-                <span aria-hidden="true">{{ is_passing ? '✓' : '✗' }} </span>Pass line {{ pass_mark_percent }}% (an estimate of the real exam's {{ pass_score }} of {{ score_scale }}):
+                <span aria-hidden="true">{{ is_passing ? '✓' : '✗' }} </span>Pass line {{ certification.passMarkPercent }}% (an estimate of the real exam's {{ certification.passScore }} of {{ certification.scoreScale }}):
                 {{ is_passing ? 'at or above the line' : 'below the line' }}.
             </p>
         {% endif %}
@@ -58,7 +59,7 @@
                             <tr class="debrief-topic topic-{{ row.topic.value }}">
                                 <th scope="row">{{ row.topic.label }}</th>
                                 <td class="topic-score whitespace-nowrap">{{ charts.accuracy(row.accuracy) }}</td>
-                                <td class="w-40 max-sm:hidden">{{ charts.bar(row.accuracy.percent, pass_mark_percent) }}</td>
+                                <td class="w-40 max-sm:hidden">{{ charts.bar(row.accuracy.percent, certification.passMarkPercent) }}</td>
                             </tr>
                         {% endfor %}
                     </tbody>
@@ -66,7 +67,11 @@
             {% endif %}
 
             {% set mistake_count = debrief.mistakeCount %}
-            {% if mistake_count > 0 %}
+            {#- A retry and a practice are runs of the selected certification: an attempt of another one offers none. -#}
+            {% if mistake_count > 0 and not is_selected_certification %}
+                <h3 class="mt-5">Next</h3>
+                <p class="other-certification hint mb-0">This attempt belongs to {{ certification.label }} ({{ certification.code }}). Switch to it to retry its mistakes or to practise its domains.</p>
+            {% elseif mistake_count > 0 %}
                 <h3 class="mt-5">Next</h3>
                 {% if open_attempt and (not open_attempt.isExpiredAt(now)) and (retry_count > 0 or practice_topic) %}
                     <p class="alert alert-notice start-warning">
@@ -83,6 +88,7 @@
                     {% if practice_topic %}
                         <form class="topic-practise" method="post" action="{{ path('app_quiz_practise') }}">
                             <input type="hidden" name="_token" value="{{ csrf_token('quiz-practise') }}">
+                            <input type="hidden" name="certification" value="{{ certification.value }}">
                             <input type="hidden" name="topic" value="{{ practice_topic.value }}">
                             <button type="submit" class="btn btn-secondary w-full">Practise {{ practice_topic.label }}</button>
                         </form>

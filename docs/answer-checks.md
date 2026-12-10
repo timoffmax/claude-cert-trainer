@@ -29,7 +29,7 @@ string, on any host.
 
 There are two maps:
 
-- `banks/doc-links.json` (tracked): the links of the public pack. It ships as an empty JSON object (`{}`).
+- `banks/doc-links.json` (tracked): the links of the public packs. It ships as an empty JSON object (`{}`).
 - `banks-private/doc-links.json` (git-ignored): the links that only the private packs have.
 
 Each map is one JSON object. The key is the link as the bank gives it:
@@ -58,7 +58,8 @@ map change.
 An answer check says how sure a review is that the bank's marked answer set is exactly right. The check files are in
 two places:
 
-- the public pack: `banks/checks/claude-architect.json` (no such file ships);
+- a public pack: `banks/checks/<pack>.json`, so `banks/checks/claude-architect.json` or
+  `banks/checks/claude-developer.json` (no such file ships);
 - a private pack: `banks-private/<name>/checks.json` (git-ignored; never commit it).
 
 ### The check format

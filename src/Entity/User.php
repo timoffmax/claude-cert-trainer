@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Entity;
 
 use App\Account\AccountRules;
+use App\Enum\Certification;
 use App\Repository\UserRepository;
 use DateTimeImmutable;
 use Doctrine\DBAL\Types\Types;
@@ -14,7 +15,8 @@ use Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface;
 use Symfony\Component\Security\Core\User\UserInterface;
 
 /**
- * Stores one account: a lower-case user name, the password hash, extra roles and the forced password change flag.
+ * Stores one account: a lower-case user name, the password hash, extra roles, the forced password change flag and
+ * the certification the account trains for.
  */
 #[ORM\Entity(repositoryClass: UserRepository::class)]
 #[ORM\Table(name: 'app_user')]
@@ -27,6 +29,9 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     public const string ROLE_ADMIN = 'ROLE_ADMIN';
 
     public const int PASSWORD_HASH_LENGTH = 255;
+
+    /** The certification of a new account, and of every row stored before the app had a second one. */
+    public const Certification DEFAULT_CERTIFICATION = Certification::ClaudeArchitect;
 
     /** The session keeps only this checksum of the hash; a changed password still ends the other sessions. */
     private const string SESSION_HASH_ALGORITHM = 'crc32c';
@@ -53,6 +58,9 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
 
     #[ORM\Column]
     private DateTimeImmutable $createdAt;
+
+    #[ORM\Column(length: Question::ENUM_LENGTH, enumType: Certification::class, options: ['default' => self::DEFAULT_CERTIFICATION->value])]
+    private Certification $certification = self::DEFAULT_CERTIFICATION;
 
     /**
      * Creates an account with a user name already normalised by AccountRules, a password hash and its extra roles.
@@ -100,6 +108,18 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     public function upgradePasswordHash(string $passwordHash): void
     {
         $this->password = $passwordHash;
+    }
+
+    /**
+     * Stores the certification the account trains for from now on.
+     *
+     * @param Certification $certification
+     *
+     * @return void
+     */
+    public function selectCertification(Certification $certification): void
+    {
+        $this->certification = $certification;
     }
 
     /**
@@ -182,5 +202,15 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     public function getCreatedAt(): DateTimeImmutable
     {
         return $this->createdAt;
+    }
+
+    /**
+     * Returns the certification the account trains for.
+     *
+     * @return Certification
+     */
+    public function getCertification(): Certification
+    {
+        return $this->certification;
     }
 }

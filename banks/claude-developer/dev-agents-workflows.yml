@@ -1,0 +1,564 @@
+categories:
+  - name: "1.1 Architecture and runtime selection"
+    questions:
+      - id: "D1O1-01"
+        type: "single"
+        question: "A finance team processes supplier invoices in the same three steps every time: extract the fields, check the totals against the purchase order, and write a posting record. A developer proposes an autonomous agent with a dozen tools so that the model can plan each invoice itself. The steps never change and a wrong posting is expensive. Which architecture fits these requirements best?"
+        answers:
+          - { value: "An autonomous agent that receives every tool and plans the order of steps per invoice", correct: false }
+          - { value: "A prompt chain of three fixed model calls with programmatic checks between the steps", correct: true }
+          - { value: "An orchestrator model that splits each invoice into subtasks for worker models at runtime", correct: false }
+          - { value: "An evaluator model that scores each posting record and asks a generator to rewrite it in a loop", correct: false }
+        explanation: >-
+          The task splits cleanly into fixed subtasks, so a workflow with a predefined code path gives the predictability
+          that a costly error calls for, and code can gate each step before the next one runs. An autonomous agent adds
+          cost, latency and room for compounding errors without any need for model-driven planning. Orchestrator-workers
+          fits subtasks that cannot be predicted in advance, which is not the case here. An evaluator-optimizer loop
+          refines a draft over several rounds of model feedback, while the totals check is a deterministic comparison.
+        documentation: "https://www.anthropic.com/engineering/building-effective-agents"
+
+      - id: "D1O1-02"
+        type: "single"
+        question: "A platform team wants Claude to repair failing test suites in many internal repositories. The number of files to change and the number of steps differ for every ticket, and each test run decides what to do next. A human reviews every pull request, so an imperfect attempt is acceptable. Which design fits this work?"
+        answers:
+          - { value: "A fixed chain of five prompts: read the log, pick a file, write a patch, run the tests, summarize", correct: false }
+          - { value: "A router that classifies each ticket by language and sends it to one of three single-shot prompts", correct: false }
+          - { value: "An agent loop that runs in a sandbox, reads each tool result, and stops at an iteration limit", correct: true }
+          - { value: "Five parallel calls with the same prompt, followed by a vote that picks the most common patch", correct: false }
+        explanation: >-
+          The number of steps cannot be predicted or hardcoded and the next action depends on feedback from the
+          environment, which is the case for an agent: the model directs its own tool use, with a sandbox and a stop
+          condition such as a maximum number of iterations as guardrails. A fixed chain breaks as soon as a ticket needs a
+          second file or a second test run. Routing only selects a prompt and still gives one attempt without feedback.
+          Voting raises confidence in one answer, but no call ever sees a test result.
+        documentation: "https://www.anthropic.com/engineering/building-effective-agents"
+
+      - id: "D1O1-03"
+        type: "single"
+        question: "A payments company lets a Claude agent issue refunds through a tool. The regulator requires that every refund above 500 EUR is approved by a named employee and that the approval is recorded. In a test run of 2,000 cases the agent skipped the approval step 9 times although the system prompt demands it. Which change meets the audit requirement?"
+        answers:
+          - { value: "Rewrite the system prompt so that the approval rule comes first and is marked as mandatory", correct: false }
+          - { value: "Add a second model call that reviews each refund decision and rejects those without approval", correct: false }
+          - { value: "Lower the temperature to zero so that the agent follows the approval rule in the same way each time", correct: false }
+          - { value: "Move the threshold check into code that holds high refunds for human approval before the tool runs", correct: true }
+        explanation: >-
+          An audit rule needs a guarantee, and only a predefined code path gives one: code compares the amount with the
+          threshold and blocks the refund call until an approval record exists, so the model cannot skip the step. A
+          stronger prompt lowers the failure rate but leaves the decision at the model's discretion. A reviewing model is
+          a second probabilistic check, not a control an auditor can rely on. Temperature changes the variation of the
+          output, not whether a rule is enforced.
+        documentation: "https://www.anthropic.com/engineering/building-effective-agents"
+
+      - id: "D1O1-04"
+        type: "single"
+        question: "A developer reads Python code that starts a Claude Managed Agents session with `client.beta.sessions.create(...)`. Which two resources does a session reference when it is created?"
+        answers:
+          - { value: "An agent, which holds the model, system prompt and tools, and an environment, which sets where the session runs", correct: true }
+          - { value: "A model id, which selects the model tier, and a sandbox image, which holds the installed tools and packages", correct: false }
+          - { value: "An agent, which holds the model, system prompt and tools, and a workspace, which holds the event history", correct: false }
+          - { value: "An environment, which sets where the session runs, and a toolset, which holds the system prompt and tools", correct: false }
+        explanation: >-
+          Managed Agents separates the agent (model, system prompt, tools, MCP servers, skills) from the environment
+          (where sessions run: an Anthropic-managed cloud sandbox or a self-hosted sandbox), and a session is a running
+          instance that references both. The model and the tools are set on the agent, not passed as a model id plus an
+          image. The event history belongs to the session, which the service stores, not to a workspace resource. A
+          toolset is part of the agent's `tools` configuration and never holds the system prompt.
+        documentation: "https://platform.claude.com/docs/en/managed-agents/overview"
+
+      - id: "D1O1-05"
+        type: "single"
+        question: "A team split a refactoring task over a lead agent and four subagents, one per class of the same module. The classes call each other, so each subagent keeps asking for decisions that another subagent made, and the merged result does not compile. Token use is several times that of the earlier single-agent version, with no gain in speed. Which decision fits these findings?"
+        answers:
+          - { value: "Add more subagents so that each one owns a smaller part of the module and finishes sooner", correct: false }
+          - { value: "Return to one agent for this task, because the subtasks depend on each other and share context", correct: true }
+          - { value: "Have the lead forward its full conversation history to every subagent at the start of each task", correct: false }
+          - { value: "Move the four subagents to the most capable model tier so that they infer the missing decisions", correct: false }
+        explanation: >-
+          Multi-agent decomposition pays off for broad, independent work that can run in parallel; tasks that need shared
+          context or have many dependencies between agents are a poor fit, and the extra tokens buy nothing. One agent
+          keeps all decisions in a single context. More subagents multiply the coordination problem. Copying the lead's
+          history into every subagent removes the context isolation that justified the split and raises the cost again. A
+          stronger model cannot know decisions that live only in another subagent's context.
+        documentation: "https://www.anthropic.com/engineering/multi-agent-research-system"
+
+      - id: "D1O1-06"
+        type: "single"
+        question: "A research orchestrator delegates with one-line tasks such as \"research the chip shortage\". The trace shows that two subagents search the same sources for the same year while a third covers an unrelated period, and each returns a different layout. The subtasks are independent and the parallel design is kept. Which change to the orchestrator addresses the cause?"
+        answers:
+          - { value: "Raise the limit on parallel subagents so that the overlap is covered by more workers", correct: false }
+          - { value: "Run the subagents one after the other so that each can read the report of the previous one", correct: false }
+          - { value: "Give each delegation an objective, an output format, source guidance and clear task boundaries", correct: true }
+          - { value: "Add a final model call that removes duplicate findings and unifies the layout of the reports", correct: false }
+        explanation: >-
+          A subagent starts without the orchestrator's context, so the delegation text is all it knows: a vague
+          instruction leads to duplicated and misdirected work, and a brief with objective, output format, tool guidance
+          and boundaries prevents it. More workers repeat the same overlap at a higher cost. A sequential run gives up the
+          parallelism that the stem keeps and still leaves each task undefined. A cleanup call hides the duplicates after
+          the tokens are spent and cannot recover the coverage that was missed.
+        documentation: "https://www.anthropic.com/engineering/multi-agent-research-system"
+
+      - id: "D1O1-07"
+        type: "multiple"
+        question: "A startup compares Claude Managed Agents with other ways to run its agent. Which requirements point to Managed Agents as the runtime? (choose 2)"
+        answers:
+          - { value: "The team has no capacity to build and operate its own agent loop, sandbox and tool execution layer", correct: true }
+          - { value: "Tasks run for hours and need a filesystem and a conversation history that persist across interactions", correct: true }
+          - { value: "The agent loop must run as a library inside the team's own application process, next to its other code", correct: false }
+          - { value: "The workload holds patient data and must be covered by a HIPAA Business Associate Agreement", correct: false }
+          - { value: "Each request is one classification call that uses no tools and keeps no state between requests", correct: false }
+        explanation: >-
+          Managed Agents is a hosted harness: Anthropic runs the loop and the sandbox, and sessions are stateful with
+          persistent files and history, which fits long-running work and teams that want minimal infrastructure. A loop
+          embedded in the team's own process is the Agent SDK case. Managed Agents is not eligible for HIPAA coverage,
+          because sessions store data on the server. A single stateless call needs no harness and belongs on the Messages
+          API.
+        documentation: "https://platform.claude.com/docs/en/managed-agents/overview"
+
+      - id: "D1O1-08"
+        type: "single"
+        question: "A bank wants an agent that analyses export files which must stay on hosts inside the bank's network. No team at the bank has capacity to build or operate an agent loop, and the bank accepts that the conversation and the tool results reach Anthropic. The agent needs bash and file tools on those hosts. Which setup meets all three conditions?"
+        answers:
+          - { value: "Managed Agents with a cloud environment whose network rules allow only the bank's hosts", correct: false }
+          - { value: "The Agent SDK in containers that the bank's platform team deploys, scales and monitors", correct: false }
+          - { value: "A custom tool loop on the Messages API that runs in a service inside the bank's network", correct: false }
+          - { value: "Managed Agents with a self-hosted environment whose worker runs tools on the bank's hosts", correct: true }
+        explanation: >-
+          With a self-hosted sandbox Anthropic still runs the agent loop, while a worker on the customer's infrastructure
+          carries out the bash and file tool calls, so the files and processes stay on the bank's hosts. A cloud
+          environment runs the tools in an Anthropic-managed container, so the files would have to leave the network
+          whatever the network rules say. The Agent SDK and a custom Messages API loop keep the files local but make the
+          team build or operate the loop, which the stem excludes.
+        documentation: "https://platform.claude.com/docs/en/managed-agents/choosing-an-environment"
+
+      - id: "D1O1-09"
+        type: "single"
+        question: "A team self-hosts an Agent SDK service. Each container serves one user session and the platform destroys it after 10 minutes without traffic. Users who return an hour later get a new container, and a `resume` with the stored session ID finds no earlier conversation. Which change fixes this?"
+        answers:
+          - { value: "Pass a `SessionStore` adapter so that transcripts are mirrored to storage that outlives the container", correct: true }
+          - { value: "Route requests with consistent hashing on the session ID so that a session always reaches the same container", correct: false }
+          - { value: "Mount a shared volume for the `CLAUDE.md` files so that every new container loads the same memory", correct: false }
+          - { value: "Raise `max_turns` so that a session can run long enough to complete before the idle timeout", correct: false }
+        explanation: >-
+          The SDK's subprocess writes session transcripts to the container's local disk, so they are lost when the
+          container is destroyed; a `SessionStore` adapter mirrors them to your own backend and lets another host resume
+          the session by ID. Consistent hashing helps long-lived containers, but here the container that held the session
+          no longer exists. A shared `CLAUDE.md` volume keeps instructions, not transcripts. `max_turns` bounds the loop
+          and has no effect on what survives a shutdown.
+        documentation: "https://code.claude.com/docs/en/agent-sdk/hosting"
+
+      - id: "D1O1-10"
+        type: "single"
+        question: |
+          A Managed Agents lead agent must delegate only to one saved reviewer agent, which has its own model, system prompt and MCP server. In tests the lead also creates ad hoc helper agents, and these use the lead's own MCP servers. The lead's definition holds:
+          ```
+          "multiagent": {
+            "type": "multiagent_20261001",
+            "workflows": { "type": "disabled" },
+            "subagents": {
+              "type": "enabled",
+              "predefined_agents": ["agent_reviewer_id"]
+            }
+          }
+          ```
+          Which change limits delegation to the reviewer?
+        answers:
+          - { value: "Move the reviewer's ID from the `subagents` list to a `predefined_agents` list under `workflows`", correct: false }
+          - { value: "Give the reviewer agent its own `multiagent` block so that the reviewer controls all delegation", correct: false }
+          - { value: "Set `inline_agents` to `{\"type\": \"disabled\"}` under `subagents` and keep the reviewer in the list", correct: true }
+          - { value: "Add a system prompt line that tells the lead to delegate only to the agent named in the list", correct: false }
+        explanation: >-
+          Inline agents are enabled by default: the lead can define an unsaved agent when it delegates, and that agent
+          uses the lead's model, tools and MCP servers. Setting `inline_agents` to disabled under `subagents` leaves only
+          the agents in `predefined_agents`. The `workflows` list is a separate list for workflow runs, which are
+          disabled here, so the move would remove the reviewer as a subagent. An agent that has `multiagent` set cannot be
+          listed as a subagent; the request fails with a 400 error. A prompt line only steers the model and enforces
+          nothing.
+        documentation: "https://platform.claude.com/docs/en/managed-agents/multiagent-orchestration"
+
+  - name: "1.2 Agent SDK construction and hooks"
+    questions:
+      - id: "D1O2-01"
+        type: "single"
+        question: "An Agent SDK coding agent has the instruction \"Never modify .env files\" in its system prompt. In 3 of 400 runs it still overwrote `.env` with the Write tool. The team needs a guarantee for the Write and Edit tools. Which change gives it?"
+        answers:
+          - { value: "Repeat the instruction at the end of the system prompt and add an example of a refused write", correct: false }
+          - { value: "Register a `PostToolUse` hook that restores `.env` from version control after each write", correct: false }
+          - { value: "Leave `Write` and `Edit` out of `allowed_tools` so that the agent can only read files", correct: false }
+          - { value: "Register a `PreToolUse` hook on `Write|Edit` that returns a `deny` decision for `.env` paths", correct: true }
+        explanation: >-
+          A `PreToolUse` hook runs in the application's code before the tool executes, and a `deny` decision blocks the
+          call whatever the model decided, so the rule no longer depends on the prompt. A stronger prompt only lowers the
+          failure rate. A `PostToolUse` hook fires after the file was overwritten, so the damage is done first.
+          `allowed_tools` pre-approves the listed tools; tools that are not listed stay available and fall through to the
+          permission mode.
+        documentation: "https://code.claude.com/docs/en/agent-sdk/hooks"
+
+      - id: "D1O2-02"
+        type: "single"
+        question: |
+          A developer registers a guard for shell commands in the Python Agent SDK. The agent runs Bash commands, but `check_command` is never called and no error appears:
+          ```
+          options = ClaudeAgentOptions(
+              hooks={
+                  "preToolUse": [
+                      HookMatcher(matcher="Bash", hooks=[check_command])
+                  ]
+              }
+          )
+          ```
+          What is the cause?
+        answers:
+          - { value: "The matcher must be the regular expression `^Bash$`, because a plain tool name matches nothing", correct: false }
+          - { value: "The event name is case-sensitive and must be `PreToolUse`, so no hook is registered for the event", correct: true }
+          - { value: "The Python SDK supports this event only for MCP tools, so built-in tools need a settings file hook", correct: false }
+          - { value: "Callback hooks load only when `setting_sources` includes `\"project\"`, which the options leave out", correct: false }
+        explanation: >-
+          The keys of the `hooks` option are hook event names and they are case-sensitive: `preToolUse` is not the
+          `PreToolUse` event, so the callback never fires. A plain tool name such as `Bash` is a valid matcher.
+          `PreToolUse` is available in both SDKs for built-in and MCP tools. `setting_sources` controls shell command
+          hooks from settings files, not callbacks passed in the options.
+        documentation: "https://code.claude.com/docs/en/agent-sdk/hooks"
+
+      - id: "D1O2-03"
+        type: "single"
+        question: |
+          A team wants to block writes below `/etc`. The hook below never fires, although the agent calls Write with `file_path` set to `/etc/hosts`:
+          ```
+          options = ClaudeAgentOptions(
+              hooks={
+                  "PreToolUse": [
+                      HookMatcher(matcher="/etc/.*", hooks=[deny_call])
+                  ]
+              }
+          )
+          ```
+          Which change makes the guard work?
+        answers:
+          - { value: "Set the matcher to `Write(/etc/*)`, the rule syntax that scopes a tool to a path pattern", correct: false }
+          - { value: "Register the same matcher under `PermissionRequest`, the event that receives file paths", correct: false }
+          - { value: "Set the matcher to `Write|Edit` and check `tool_input[\"file_path\"]` inside the callback", correct: true }
+          - { value: "Keep the matcher and return `updatedInput` with the path so that the SDK can compare it", correct: false }
+        explanation: >-
+          For tool hooks the matcher is tested against the tool name only, never against file paths or other arguments,
+          so `/etc/.*` matches no tool. The fix is a tool-name matcher plus a path check in the callback, which receives
+          the arguments in `tool_input`. `Write(/etc/*)` imitates permission rule syntax, which hook matchers do not use.
+          `PermissionRequest` matchers also filter by tool name. `updatedInput` rewrites the arguments of a call and plays
+          no role in matching.
+        documentation: "https://code.claude.com/docs/en/agent-sdk/hooks"
+
+      - id: "D1O2-04"
+        type: "single"
+        question: |
+          A CI job runs an Agent SDK agent in a container with no person to approve calls, so the team keeps `bypassPermissions`. The agent must never run shell commands, yet the log shows a Bash call:
+          ```
+          options = ClaudeAgentOptions(
+              allowed_tools=["Read", "Grep", "Glob"],
+              permission_mode="bypassPermissions",
+          )
+          ```
+          Which change blocks Bash in this mode?
+        answers:
+          - { value: "Add `\"Bash\"` to `disallowed_tools`, because deny rules apply in every permission mode", correct: true }
+          - { value: "Pass a `can_use_tool` callback that returns a denial whenever the tool name is `Bash`", correct: false }
+          - { value: "Set `max_turns` to a low value so that the agent has no turn left for a shell command", correct: false }
+          - { value: "Add a system prompt line which states that only the three listed tools may be used", correct: false }
+        explanation: >-
+          `allowed_tools` only pre-approves the listed tools and does not constrain `bypassPermissions`, which approves
+          calls to unlisted tools too. Deny rules are evaluated before the permission mode, so `disallowed_tools` blocks
+          Bash even in this mode; a bare tool name also removes the tool definition from the request. The permission
+          callback is not consulted for calls that the mode already approved. A turn cap limits the length of the run,
+          not the choice of tool. A prompt line leaves the decision to the model.
+        documentation: "https://code.claude.com/docs/en/agent-sdk/permissions"
+
+      - id: "D1O2-05"
+        type: "single"
+        question: "A `PreToolUse` callback asks an internal policy service whether a Bash command is allowed. During an outage of that service the callback raised an exception, and the SDK let the command go on to the normal permission flow, where an allow rule approved it. The team wants a failed guard to stop the command. Which change does that?"
+        answers:
+          - { value: "Catch the exception in the callback and return an empty object so that the SDK sees a clean result", correct: false }
+          - { value: "Set `on_failure=\"block\"` on the `HookMatcher` and let the exception propagate from the callback", correct: true }
+          - { value: "Return `{\"async_\": True}` from the callback so that the policy check finishes in the background", correct: false }
+          - { value: "Raise the `timeout` of the `HookMatcher` so that the callback can wait for the service to recover", correct: false }
+        explanation: >-
+          By default a callback that throws counts as failed and the action goes ahead; `on_failure="block"`
+          (`onFailure` in TypeScript) on the matcher turns a failed callback into a blocked call. A callback that catches
+          its own error and returns `{}` is not failing: it states no decision, so the command still runs. An async
+          output tells the agent to continue at once and cannot block anything. A longer timeout changes how long the SDK
+          waits and does nothing for an exception.
+        documentation: "https://code.claude.com/docs/en/agent-sdk/hooks#block-the-action-when-a-callback-fails"
+
+      - id: "D1O2-06"
+        type: "single"
+        question: |
+          A team adds a security checklist to the body of `.claude/agents/code-reviewer.md`. Edits to `test-runner.md` in the same directory take effect, but reviews still run without the checklist. The application also holds:
+          ```
+          options = ClaudeAgentOptions(
+              setting_sources=["project"],
+              agents={
+                  "code-reviewer": AgentDefinition(
+                      description="Reviews code changes for defects.",
+                      prompt="You review code for defects.",
+                  )
+              },
+          )
+          ```
+          What explains the missing checklist?
+        answers:
+          - { value: "Agent files are read once per project and cached, so an edit needs a new project directory", correct: false }
+          - { value: "An agent passed in `agents` overrides a filesystem agent that has the same name", correct: true }
+          - { value: "The body of an agent file is only a description, and the prompt must come from the options", correct: false }
+          - { value: "A file agent and a programmatic agent with one name are merged, and the shorter prompt wins", correct: false }
+        explanation: >-
+          Programmatically defined agents take precedence over filesystem-based agents with the same name, so the
+          `code-reviewer` in the options is the one that runs and the file is ignored; the fix is to put the checklist
+          into the `prompt` of the definition or to remove the duplicate. Agent files are watched and picked up within
+          seconds, as the working `test-runner.md` edit shows. The body of an agent file is its system prompt. The two
+          definitions are not merged: the programmatic one replaces the file.
+        documentation: "https://code.claude.com/docs/en/agent-sdk/subagents"
+
+      - id: "D1O2-07"
+        type: "multiple"
+        question: "A developer writes a custom agent loop on the Messages API with client tools only. Claude often requests two tools in one response, and one of the two sometimes fails. Which rules must the code follow when it returns the results? (choose 2)"
+        answers:
+          - { value: "Send one `tool_result` block for each `tool_use` block, also for the tool call that failed", correct: true }
+          - { value: "Report a failed tool call in a plain text block, because `tool_result` is for successful output", correct: false }
+          - { value: "Put the `tool_result` blocks first in the user message, before any text block it holds", correct: true }
+          - { value: "Add a user text message that names the tools before the message that holds their results", correct: false }
+          - { value: "Leave `tools` out of the follow-up request, because the definitions were sent with the first one", correct: false }
+        explanation: >-
+          The user message that answers a tool call holds one `tool_result` per `tool_use` block, even if the tool
+          failed (then with `is_error` set to `true`), and these blocks must come first in the content array, with any
+          text after them. A failure reported as plain text leaves a `tool_use` id without its result, which the API
+          rejects. No message may stand between the assistant's tool call and the results. The follow-up request must
+          carry the same `tools` as the first one.
+        documentation: "https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls"
+
+      - id: "D1O2-08"
+        type: "single"
+        question: "A harness runs each `query()` call with `max_turns=30` as a guard against runaway loops, and the team keeps that cap. A migration task ends with a result message of subtype `error_max_turns` after 30 turns of file analysis. The harness must let the agent finish the task without a repeat of that analysis. Which approach does that?"
+        answers:
+          - { value: "Start a new `query()` with the same prompt and `max_turns=60`, so that one call has room to finish", correct: false }
+          - { value: "Collect the text of every `AssistantMessage` and send it as the prompt of a new `query()` call", correct: false }
+          - { value: "Replace `max_turns` with `max_budget_usd`, so that no call of the harness stops at a turn limit", correct: false }
+          - { value: "Read `session_id` from the error result and start a new `query()` with `resume` set to that ID", correct: true }
+        explanation: >-
+          Every result subtype carries `session_id`, also the error subtypes, so the harness can resume the session
+          after a limit; a resumed session restores the full context of the earlier turns: the files read, the analysis
+          and the actions taken. A new session with the same prompt starts from zero and repeats the analysis. The
+          assistant texts leave out the tool results, so most of the gathered context is lost. Dropping the turn cap
+          removes the guard that the team keeps, and a budget limit ends a run in the same way.
+        documentation: "https://code.claude.com/docs/en/agent-sdk/agent-loop#handle-the-result"
+
+      - id: "D1O2-09"
+        type: "single"
+        question: "An Agent SDK agent has a `PreToolUse` hook that returns `permissionDecision: \"allow\"` for every Bash call, and its options hold `disallowed_tools=[\"Bash(rm *)\"]`. The agent requests the command `rm -rf build`. What happens to the call?"
+        answers:
+          - { value: "It runs, because hooks are the first step and an `allow` from a hook ends the evaluation", correct: false }
+          - { value: "It goes to the `can_use_tool` callback, because a hook and a rule that disagree need a decision", correct: false }
+          - { value: "It runs, because a rule with a command pattern applies only when no hook has decided the call", correct: false }
+          - { value: "It is denied, because deny rules are evaluated whatever a hook returned", correct: true }
+        explanation: >-
+          Hooks run first, but a hook that returns `allow` does not skip the deny-rule step: a matching deny rule denies
+          the call, also when a hook allowed it and also in `bypassPermissions` mode, and the permission callback is not
+          called. A hook `allow` therefore does not end the evaluation, and a rule with a command pattern such as
+          `Bash(rm *)` is a deny rule like any other. The order is fixed: hooks, deny rules, ask rules, permission mode,
+          allow rules, then the callback.
+        documentation: "https://code.claude.com/docs/en/agent-sdk/permissions#how-permissions-are-evaluated"
+
+      - id: "D1O2-10"
+        type: "single"
+        question: "An Agent SDK agent fixes bugs and is told in its prompt to run the test suite before it reports. In about one run in ten it writes \"Done\" without a test run. The team wants the agent itself to continue working when the tests have not passed. Which hook configuration enforces that?"
+        answers:
+          - { value: "A `Stop` hook that checks the test status and returns `decision: \"block\"` with a reason on failure", correct: true }
+          - { value: "A `PostToolUse` hook on `Bash` that records each test command the agent chooses to run in a log", correct: false }
+          - { value: "A `PreToolUse` hook on `Edit` that denies every file change until one test run has been recorded", correct: false }
+          - { value: "A `Notification` hook that sends the team a message each time the agent reports a finished task", correct: false }
+        explanation: >-
+          The `Stop` event fires when the agent is about to finish, and a `block` decision with a reason prevents the
+          stop and continues the conversation, so the check runs every time in code. A `PostToolUse` hook on Bash fires
+          only if the model decides to run the tests, which is the step that is skipped. Denying edits before a test run
+          blocks the bug fix and still does not verify the result at the end. A notification informs people and has no
+          effect on the loop.
+        documentation: "https://code.claude.com/docs/en/hooks"
+
+  - name: "1.3 Agent pattern diagnosis"
+    questions:
+      - id: "D1O3-01"
+        type: "single"
+        question: |
+          A support agent runs on a hand-written Messages API loop. For the prompt "Where is order 8841?" it returns "I'll look up that order first." and the `lookup_order` tool never runs, although the response held a `tool_use` block after the text.
+          ```
+          while True:
+              resp = client.messages.create(model=MODEL, max_tokens=2048,
+                                            tools=TOOLS, messages=messages)
+              messages.append({"role": "assistant", "content": resp.content})
+              if resp.content[0].type == "text":
+                  return resp.content[0].text
+              messages.append({"role": "user", "content": run_tools(resp.content)})
+          ```
+          Which change fixes the loop?
+        answers:
+          - { value: "Add a system prompt line that tells the model to never write text before it calls a tool", correct: false }
+          - { value: "Continue while `resp.stop_reason` is `tool_use`, and return the text only for another stop reason", correct: true }
+          - { value: "Raise `max_tokens`, because the response was cut off before the tool call could be finished", correct: false }
+          - { value: "Remove the text blocks from `resp.content` before the assistant message is added to `messages`", correct: false }
+        explanation: >-
+          A response can hold text and a `tool_use` block together, so the type of the first block says nothing about
+          whether the turn is finished; the documented loop runs the tools while `stop_reason` is `tool_use` and ends
+          on any other value. A prompt line only lowers the chance of leading text and gives no guarantee. The response
+          was complete, so `max_tokens` is not the cause. Removing text blocks changes the assistant content, which must
+          go back unchanged, and the termination test stays wrong.
+        documentation: "https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls"
+
+      - id: "D1O3-02"
+        type: "single"
+        question: "A research agent uses the web search server tool. Its loop runs client tools while `stop_reason` is `tool_use` and treats every other value as the final answer. Users get answers that stop in the middle of the research, and the log of those requests shows `stop_reason: \"pause_turn\"`. Which change lets the agent finish these turns?"
+        answers:
+          - { value: "Add a user message with the text \"Please continue\" after the paused response and send the request again", correct: false }
+          - { value: "Run the open `server_tool_use` block in the application and send its output back in a `tool_result` block", correct: false }
+          - { value: "Add the paused response's content unchanged as an assistant message and send the request again", correct: true }
+          - { value: "Raise `max_tokens` on the request so that the server-side loop has enough output budget to finish its searches", correct: false }
+        explanation: >-
+          `pause_turn` means that the server-side sampling loop reached its iteration limit; the turn continues when the
+          response content goes back unchanged as an assistant message, with the same tools and no user message after
+          it. A "Please continue" user message ends the paused turn instead of resuming it. Server tools run on the API
+          side, so the application has nothing to execute. An output limit would show as `max_tokens`, not as
+          `pause_turn`.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons#pause-turn"
+
+      - id: "D1O3-03"
+        type: "single"
+        question: "A nightly job runs an Agent SDK `query()` with `max_turns=3` on a task that needs about six turns with tool calls. The job prints the `result` of the final message, and for this task there is no answer text to print, while shorter tasks print their answer. What explains the missing output?"
+        answers:
+          - { value: "The run ended with a result message of subtype `error_max_turns`, which carries no `result` field", correct: true }
+          - { value: "The run ended with subtype `success` at the turn limit, and the text is only in the last assistant message", correct: false }
+          - { value: "The conversation was compacted, and the `compact_boundary` message replaced the final answer in the stream", correct: false }
+          - { value: "The run ended with subtype `error_during_execution`, because a turn limit cancels the open request", correct: false }
+        explanation: >-
+          When the loop reaches `max_turns` before a final text-only response, the SDK ends with a result message of
+          subtype `error_max_turns`, and the `result` field exists only on the `success` variant, so the code must check
+          the subtype first. A `success` result does carry the final text. A `compact_boundary` system message marks a
+          compaction and does not replace the result. `error_during_execution` is the subtype for an interrupted loop,
+          not for a turn limit.
+        documentation: "https://code.claude.com/docs/en/agent-sdk/agent-loop#handle-the-result"
+
+      - id: "D1O3-04"
+        type: "single"
+        question: "The trace of an inventory agent shows 37 identical `sync_stock` calls in one run. Each call got a `tool_result` with `is_error: true` and the content `\"failed\"`; the real cause was an expired credential that no retry can repair. The agent runs on a hand-written Messages API loop. Which change corrects this behaviour?"
+        answers:
+          - { value: "Send the failed results without `is_error`, so that the model stops treating them as a reason to retry", correct: false }
+          - { value: "Add a system prompt rule that forbids a second call to a tool that has already failed in the same run", correct: false }
+          - { value: "Raise `max_tokens`, so that the model has room to reason about the failure before it calls the tool again", correct: false }
+          - { value: "Limit the retries in the loop, and return an error text that names the cause and the next step", correct: true }
+        explanation: >-
+          After an `is_error` result the model may call the tool again, so the loop itself must cap retries, and an
+          instructive error message (what went wrong, what to try next) lets the model stop and report instead of
+          guessing. Hiding the error makes the model believe the sync succeeded. A prompt rule gives no guarantee and
+          also blocks useful retries of transient errors. More output tokens do not change what the model knows about
+          the failure.
+        documentation: "https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls"
+
+      - id: "D1O3-05"
+        type: "single"
+        question: "An Agent SDK orchestrator spends ten turns with a user on a checkout bug and then calls the Agent tool with the prompt \"Fix the bug we discussed\". The `bug-fixer` subagent, which is not a fork, uses 20 turns to search the repository and then edits an unrelated file. What is the most likely cause?"
+        answers:
+          - { value: "The subagent has no `model` field, so it runs on a smaller model that cannot follow the long conversation", correct: false }
+          - { value: "The subagent starts with a fresh context and receives only the Agent tool's prompt string from the parent", correct: true }
+          - { value: "The subagent receives the parent's history, but compaction removed the turns that described the bug", correct: false }
+          - { value: "The subagent's `description` is too vague, so the orchestrator delegated the task to the wrong agent", correct: false }
+        explanation: >-
+          A non-fork subagent starts fresh: it gets its own system prompt, the project CLAUDE.md and the Agent tool's
+          prompt string, but not the parent's conversation or tool results, so the delegation prompt must hold the file
+          paths, error messages and decisions. The model choice does not give access to a history that was never
+          passed. The history is not passed at all, so compaction is not involved. The `description` decides which
+          agent is chosen, and here the right agent was chosen with too little input.
+        documentation: "https://code.claude.com/docs/en/agent-sdk/subagents#what-subagents-inherit"
+
+      - id: "D1O3-06"
+        type: "single"
+        question: "A coding agent built on the Agent SDK must answer one question (\"which services still call the old billing client?\") before a long refactor. It reads 60 files itself, and all of that output stays in the conversation; the session then compacts twice during the refactor. Only the list of services matters for the later work. Which pattern corrects this?"
+        answers:
+          - { value: "Raise `max_turns`, so that the agent has enough turns left for the refactor after the investigation", correct: false }
+          - { value: "Copy the contents of the 60 files into CLAUDE.md, so that they are cached instead of read again", correct: false }
+          - { value: "Delegate the investigation to a subagent, so that only its final message enters the main conversation", correct: true }
+          - { value: "Set `effort` to `low` for the session, so that each turn of the investigation uses fewer tokens", correct: false }
+        explanation: >-
+          A subagent runs in its own conversation: its intermediate tool calls and results stay there and only its final
+          message returns, so the main context grows by a summary and not by 60 file reads. `max_turns` limits turns
+          and does not free context. CLAUDE.md content is sent with every request, so this makes the context larger.
+          Lower effort reduces reasoning tokens, but the file contents returned by the tools still accumulate.
+        documentation: "https://code.claude.com/docs/en/agent-sdk/subagents"
+
+      - id: "D1O3-07"
+        type: "single"
+        question: |
+          A team reports that its `doc-reviewer` subagent rewrote two documentation files, although its prompt says "Analyze only, never modify files". The session runs with `permission_mode="acceptEdits"`. This is the definition:
+          ```
+          agents={
+              "doc-reviewer": AgentDefinition(
+                  description="Reviews documentation for accuracy.",
+                  prompt="Analyze only, never modify files.",
+              )
+          }
+          ```
+          Which change gives a deterministic guarantee that this subagent cannot edit files?
+        answers:
+          - { value: "Add `tools=[\"Read\", \"Grep\", \"Glob\"]` to the definition, so that the subagent has no edit or write tool", correct: true }
+          - { value: "Rewrite the `prompt` with a stronger rule and an example of a correct read-only review", correct: false }
+          - { value: "Leave `Edit` and `Write` out of the parent's `allowed_tools` list, so that the subagent cannot use them", correct: false }
+          - { value: "Set `maxTurns` to a low value on the definition, so that the subagent stops before it can edit", correct: false }
+        explanation: >-
+          When `tools` is omitted, the subagent inherits every tool available to subagents; listing only read tools
+          removes the edit capability, which is the tool-restriction side of subagent isolation. A stronger prompt
+          still leaves the decision to the model. `allowed_tools` only auto-approves the listed tools: tools that are
+          not listed stay available, and the subagent inherits `acceptEdits`, which approves its file edits. A turn
+          limit ends the run early but does not decide which tools a turn may call.
+        documentation: "https://code.claude.com/docs/en/agent-sdk/subagents"
+
+      - id: "D1O3-08"
+        type: "single"
+        question: "An account-management agent uses the memory tool through the Messages API. During a session it creates `/memories/acme_preferences.md`, and the tool result confirms the write. The next day, the first `view` of `/memories` returns an empty directory. The handler keeps the files in a dictionary that is created when the worker process starts. What is the most likely cause?"
+        answers:
+          - { value: "The API stores memory files for a single day only, so the file had expired before the second session", correct: false }
+          - { value: "The second session did not send the first session's container ID, so it received a new memory store", correct: false }
+          - { value: "The model must be told in the system prompt to read its memory, and without that rule it lists nothing", correct: false }
+          - { value: "The memory tool is client-side, so the files lived only in the handler's dictionary, lost on restart", correct: true }
+        explanation: >-
+          The memory tool only requests file operations; the application runs them, and memory lives entirely in the
+          application's own storage, so an in-process dictionary loses everything on restart and the handler must write
+          to a durable store. The API keeps no memory files, so nothing can expire there. A container ID belongs to the
+          code execution tool, not to memory. The API adds the instruction to view the memory directory by itself, and
+          the `view` call was made: it returned an empty store.
+        documentation: "https://platform.claude.com/docs/en/agents-and-tools/tool-use/memory-tool"
+
+      - id: "D1O3-09"
+        type: "single"
+        question: "An Agent SDK session starts with the prompt \"Migrate the handlers to the new logger. Never touch files under `migrations/`.\" After about 90 turns, the stream shows a system message with subtype `compact_boundary`, and a few turns later the agent edits a file under `migrations/`. Which change keeps the rule in force for the whole session?"
+        answers:
+          - { value: "Write the rule in capital letters and repeat it three times in the initial prompt of the session", correct: false }
+          - { value: "Put the rule in the project's CLAUDE.md and load it through the setting sources of the session", correct: true }
+          - { value: "Add a `PreCompact` hook that saves the full transcript to a file before each compaction runs", correct: false }
+          - { value: "Set a spend limit with `max_budget_usd`, so that the session ends before a compaction can occur", correct: false }
+        explanation: >-
+          Compaction replaces older messages with a summary, so an instruction from the initial prompt may not survive,
+          while CLAUDE.md content is re-injected on every request and therefore stays in force after every compaction.
+          Emphasis in the initial prompt is summarized away with the rest of that message. A `PreCompact` hook can
+          archive the transcript, but an archive does not put the rule back into the context. A budget limit stops the
+          work instead of preserving the rule.
+        documentation: "https://code.claude.com/docs/en/agent-sdk/agent-loop#automatic-compaction"
+
+      - id: "D1O3-10"
+        type: "multiple"
+        question: "A data agent makes hundreds of tool calls per task, and old query results fill its context window. The team adds the tool result clearing strategy of context editing to `context_management.edits` and also uses prompt caching. Before the rollout they check their assumptions about this strategy. Which statements are correct? (choose 3)"
+        answers:
+          - { value: "The application keeps sending its full history, and the API applies the clearing before the prompt reaches the model", correct: true }
+          - { value: "Each cleared result is replaced by a summary that the model wrote of the data the result contained", correct: false }
+          - { value: "A clearing invalidates the cached prefix, and `clear_at_least` helps to make each clearing worth a new cache write", correct: true }
+          - { value: "By default, the inputs of the cleared tool calls are removed from the history together with their results", correct: false }
+          - { value: "The `exclude_tools` option names tools whose calls and results the strategy must never clear", correct: true }
+        explanation: >-
+          Tool result clearing runs server-side before the prompt reaches the model, so the client keeps its unmodified
+          history and needs no synchronization; clearing invalidates cached prefixes, which is why `clear_at_least` sets
+          a minimum amount to clear, and `exclude_tools` protects the results of named tools. Cleared results are
+          replaced with placeholder text, not with a summary: summarizing is what compaction does. Tool inputs stay
+          visible by default, because `clear_tool_inputs` defaults to `false`.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/context-editing"

@@ -93,14 +93,23 @@ final readonly class QuizRunner
         $seed = random_int(self::MIN_SEED, PHP_INT_MAX);
         $prefersUnseen = $setup->mode->prefersUnseenQuestions();
         $isWeighted = $setup->isWeighted();
-        $request = new PickRequest($candidates, $setup->length, $isWeighted, $prefersUnseen, $seenQuestionIds, $seed);
+        $request = new PickRequest(
+            $setup->certification,
+            $candidates,
+            $setup->length,
+            $isWeighted,
+            $prefersUnseen,
+            $seenQuestionIds,
+            $seed,
+        );
         $picked = $this->questionPicker->pick($request);
         $questionIds = array_map(static fn (PickedQuestion $pick): int => $pick->questionId, $picked);
         $now = $this->clock->now();
-        $deadlineAt = $this->deadlineFor($setup->mode, $now);
+        $deadlineAt = $this->deadlineFor($setup, $now);
         $result = new Attempt(
             $user,
             $setup->mode,
+            $setup->certification,
             $questionIds,
             $seed,
             $now,
@@ -208,17 +217,17 @@ final readonly class QuizRunner
     /**
      * Returns the deadline of a timed exam started now, or null for the untimed modes.
      *
-     * @param AttemptMode $mode
+     * @param QuizSetup $setup
      * @param DateTimeImmutable $now
      *
      * @return DateTimeImmutable|null
      */
-    private function deadlineFor(AttemptMode $mode, DateTimeImmutable $now): ?DateTimeImmutable
+    private function deadlineFor(QuizSetup $setup, DateTimeImmutable $now): ?DateTimeImmutable
     {
         $result = null;
 
-        if (AttemptMode::TimedExam === $mode) {
-            $minutes = ExamRules::TIMED_EXAM_MINUTES;
+        if (AttemptMode::TimedExam === $setup->mode) {
+            $minutes = $setup->certification->examMinutes();
             $duration = new DateInterval("PT{$minutes}M");
             $result = $now->add($duration);
         }

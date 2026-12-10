@@ -1,0 +1,34 @@
+{#- Certification switch: one form with one submit button per certification, so it works without a script. The
+    current one has aria-current="true". Variables: return_to (a route name, default: the current route) and
+    variant ("menu" for the header disclosure, "inline" for a row of buttons inside a page or the narrow-screen menu). -#}
+{% set switch_variant = variant|default('menu') %}
+{% set switch_return_to = return_to|default(app.current_route) %}
+{% set current_certification = app.user.certification %}
+{% set switch_form %}
+    <form class="certification-form grid gap-0.5" method="post" action="{{ path('app_certification_select') }}">
+        <input type="hidden" name="_token" value="{{ csrf_token('certification-select') }}">
+        <input type="hidden" name="return_to" value="{{ switch_return_to }}">
+        {% for certification in enum_cases('App\\Enum\\Certification') %}
+            <button type="submit" class="nav-link w-full justify-between gap-3 text-left" name="certification" value="{{ certification.value }}"{% if certification == current_certification %} aria-current="true"{% endif %}>
+                <span>{{ certification.label }}</span>
+                <span class="text-sm font-normal">{{ certification.code }}</span>
+            </button>
+        {% endfor %}
+    </form>
+{% endset %}
+{% if switch_variant == 'menu' %}
+    <details class="certification-menu relative" data-menu>
+        <summary class="menu-summary" aria-label="Certification: {{ current_certification.label }}">
+            <span aria-hidden="true">{{ current_certification.code }}</span>
+            <span class="menu-caret" aria-hidden="true">▾</span>
+        </summary>
+        <div class="menu-panel">
+            <p class="m-0 px-3 py-2 text-sm text-muted">Certification</p>
+            {{ switch_form }}
+        </div>
+    </details>
+{% else %}
+    <div class="certification-inline" role="group" aria-label="Certification">
+        {{ switch_form }}
+    </div>
+{% endif %}

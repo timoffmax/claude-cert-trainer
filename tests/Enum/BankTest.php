@@ -19,6 +19,7 @@ final class BankTest extends TestCase
     public function testEveryBankHasThePageName(): void
     {
         self::assertSame('Claude Architect', Bank::ClaudeArchitect->label());
+        self::assertSame('Claude Developer', Bank::ClaudeDeveloper->label());
         self::assertSame('Private packs', Bank::Private->label());
     }
 }

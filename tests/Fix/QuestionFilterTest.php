@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Fix;
 
 use App\Enum\Bank;
+use App\Enum\Certification;
 use App\Enum\CheckFilter;
 use App\Enum\ExamTopic;
 use App\Enum\FixFilter;
@@ -12,10 +13,11 @@ use App\Enum\Relevance;
 use App\Fix\QuestionFilter;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
-use Symfony\Component\HttpFoundation\Request;
 
 final class QuestionFilterTest extends TestCase
 {
+    use QuestionFilterTrait;
+
     public function testKnownValuesAreReadFromTheQuery(): void
     {
         $filter = $this->filter(['bank' => 'private', 'topic' => 'tool_design_mcp', 'relevance' => 'legacy', 'fix' => 'stale', 'check' => 'low-trust', 'q' => 'builder', 'retired' => '1', 'page' => '3']);
@@ -107,11 +109,32 @@ final class QuestionFilterTest extends TestCase
         self::assertSame(['bank' => 'claude-architect', 'check' => 'wrong', 'q' => 'form', 'page' => 2], $moved->toQuery());
     }
 
-    /**
-     * @param array<string, string> $fields
-     */
-    private function filter(array $fields): QuestionFilter
+    public function testATopicOfAnotherCertificationMeansNoFilter(): void
     {
-        return QuestionFilter::fromQuery(Request::create('/questions', Request::METHOD_GET, $fields)->query);
+        $foreign = $this->filter(['topic' => 'dev_tools_mcp']);
+        $own = $this->filter(['topic' => 'dev_tools_mcp'], Certification::ClaudeDeveloper);
+
+        self::assertNull($foreign->topic);
+        self::assertSame(Certification::ClaudeArchitect, $foreign->certification);
+        self::assertSame(ExamTopic::DevToolsMcp, $own->topic);
+        self::assertSame(Certification::ClaudeDeveloper, $own->certification);
+        self::assertNull($this->filter(['topic' => 'tool_design_mcp'], Certification::ClaudeDeveloper)->topic);
+    }
+
+    public function testABankOfAnotherCertificationMeansNoFilter(): void
+    {
+        self::assertNull($this->filter(['bank' => 'claude-developer'])->bank);
+        self::assertNull($this->filter(['bank' => 'claude-architect'], Certification::ClaudeDeveloper)->bank);
+        self::assertSame(Bank::ClaudeDeveloper, $this->filter(['bank' => 'claude-developer'], Certification::ClaudeDeveloper)->bank);
+        self::assertSame(Bank::Private, $this->filter(['bank' => 'private'], Certification::ClaudeDeveloper)->bank);
+        self::assertSame(['page' => 1], $this->filter(['bank' => 'claude-developer'])->toQuery());
+    }
+
+    public function testAnotherPageKeepsTheCertification(): void
+    {
+        $filter = $this->filter(['page' => '4'], Certification::ClaudeDeveloper);
+
+        self::assertSame(Certification::ClaudeDeveloper, $filter->onPage(2)->certification);
+        self::assertSame(['page' => 2], $filter->onPage(2)->toQuery());
     }
 }

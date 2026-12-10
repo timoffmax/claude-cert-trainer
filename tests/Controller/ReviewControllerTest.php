@@ -8,6 +8,7 @@ use App\Entity\Question;
 use App\Enum\AttemptMode;
 use App\Enum\AttemptStatus;
 use App\Enum\Bank;
+use App\Enum\Certification;
 use App\Enum\FixStatus;
 use App\Fix\FixInput;
 use App\Fix\FixSaver;
@@ -304,7 +305,7 @@ final class ReviewControllerTest extends WebTestCase
         self::assertSame('3', $crawler->filter('.review-due')->text());
         self::assertSame('Review (3 due)', $crawler->filter('form.review-form button')->text());
         self::assertSame(['4', '1', '0', '0', '0'], $crawler->filter('.review-box-row td[data-label="Questions"]')->each(static fn (Crawler $cell): string => $cell->text()));
-        $summary = self::getContainer()->get(DashboardSummaryBuilder::class)->build($this->testUser($this->entityManager));
+        $summary = self::getContainer()->get(DashboardSummaryBuilder::class)->build($this->testUser($this->entityManager), Certification::ClaudeArchitect);
         self::assertSame(3, $summary->dueCount);
     }
 
