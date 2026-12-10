@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# copy-private-banks PROJECT_DIR BUILD_DIR: copy the private question packs of the working copy (banks-private/,
+# git-ignored, so git archive leaves them out) into the build, so that the server imports them too. Without the
+# folder it copies nothing. bin/deploy runs it after git archive; rsync --delete then keeps the server in step.
+set -euo pipefail
+
+if [ "$#" -ne 2 ]; then
+  sed -n '2,4p' "$0"
+  exit 2
+fi
+
+SOURCE_DIR="$1/banks-private"
+TARGET_DIR="$2/banks-private"
+
+HAS_SOURCE=false
+
+if [ -d "$SOURCE_DIR" ]; then
+  HAS_SOURCE=true
+fi
+
+if [ "$HAS_SOURCE" = true ]; then
+  rm -rf "$TARGET_DIR"
+  cp -R "$SOURCE_DIR" "$TARGET_DIR"
+  printf '== copied the private packs (banks-private/) into the build\n'
+fi
+
+if [ "$HAS_SOURCE" = false ]; then
+  printf '== no banks-private/ folder: no private packs in the build\n'
+fi

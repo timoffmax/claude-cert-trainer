@@ -1,0 +1,20 @@
+# yaml-language-server: $schema=../schema.json
+rate_limiter:
+    limiters:
+        # 5 sign-up posts per interval (config/services.yaml) per client IPv4 address or IPv6 /64 network; the key
+        # comes from App\Controller\RegistrationController::clientNetwork().
+        # No lock (symfony/lock is not approved): the limit holds only for sequential posts, as for the login.
+        registration:
+            policy: fixed_window
+            limit: 5
+            interval: '%app.registration_limit_interval%'
+            lock_factory: null
+            cache_pool: cache.registration_limiter
+        # 5 "Change password" posts per account per interval (App\Controller\AccountController), so that a held
+        # session cannot guess the current password; no lock, as above.
+        password_change:
+            policy: fixed_window
+            limit: 5
+            interval: '%app.password_change_limit_interval%'
+            lock_factory: null
+            cache_pool: cache.password_change_limiter

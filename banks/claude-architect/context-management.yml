@@ -1,0 +1,1004 @@
+categories:
+  - name: "5.1 Conversation context"
+    questions:
+      - id: "D5T1-01"
+        type: "single"
+        question: "A support chat application calls the Claude Messages API directly. To save tokens, each request holds only the system prompt and the newest user message. In turn 4 the customer writes 'and what about the second one?' and Claude asks which order the customer means. What is the most likely root cause?"
+        answers:
+          - { value: "The system prompt does not tell Claude to remember the order numbers that the customer gave in earlier turns", correct: false }
+          - { value: "The Messages API is stateless by default, so earlier turns that the request does not hold are unknown to Claude", correct: true }
+          - { value: "The session expired on the server because the application waited too long between two requests", correct: false }
+          - { value: "The `max_tokens` value is too low, so the earlier answers of Claude were cut off before they were stored", correct: false }
+        explanation: >-
+          The Messages API is stateless by default: the client sends the full conversation history in `messages`
+          with each request, and Claude knows only what the request holds. A system prompt instruction cannot
+          restore turns that were never sent; there is no server-side session that can expire in this design;
+          `max_tokens` limits the length of one response and has no effect on what later requests contain.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/working-with-messages"
+
+      - id: "D5T1-02"
+        type: "single"
+        question: "Scenario: Customer Support Resolution Agent. One customer raises three issues in a single session: a refund of $84.37 for order 5512, a late delivery of order 5630 and a double charge of $19.99. After 40 turns the agent offers a refund of $19.99 for order 5512 and calls the double charge 'the delivery problem'. Which change is the most effective?"
+        answers:
+          - { value: "Keep a structured record for each issue (order ID, amount, status) in a separate context layer that every request includes", correct: true }
+          - { value: "Tell the agent in the system prompt to read the whole conversation again with care before it names an amount", correct: false }
+          - { value: "Call `lookup_order` again for all orders of the customer at the start of every turn to refresh the data", correct: false }
+          - { value: "Ask the customer to open one new conversation for each issue, so that each session holds a single order", correct: false }
+        explanation: >-
+          The facts of the three issues are spread over a long history, so the model binds an amount to the wrong
+          issue. A structured record per issue, kept outside the conversation history and sent with every
+          request, gives each amount and status one fixed place. An instruction to read more carefully does not
+          change where the facts are; repeated lookups add more tool output to the context and do not hold the
+          double charge or what was agreed; separate sessions move the work to the customer.
+        documentation: "https://www.anthropic.com/research/effective-context-engineering-for-ai-agents"
+
+      - id: "D5T1-03"
+        type: "single"
+        question: "Scenario: Customer Support Resolution Agent. Each `lookup_order` call returns 46 fields (warehouse codes, internal audit stamps, tax breakdowns). A return decision needs five of them. In sessions with eight or more lookups the tool results take most of the context, and the agent starts to miss what the customer said earlier. Which change is the most effective first step?"
+        answers:
+          - { value: "Add a system prompt instruction that the agent must ignore the fields that are not relevant for returns", correct: false }
+          - { value: "Move the agent to a model with a larger context window, so that all 46 fields of every lookup still fit", correct: false }
+          - { value: "Summarize the whole conversation after every lookup, so that the customer messages take less space", correct: false }
+          - { value: "Reduce each tool result to the return-relevant fields before the result is added to the conversation", correct: true }
+        explanation: >-
+          Tool results stay in the history and are sent again with every later request, so 41 unused fields per
+          lookup use tokens far beyond their value. Trimming the result before it enters the context removes the
+          cost at its source. An instruction to ignore fields does not remove their tokens; a larger window
+          leaves the low-signal content in place and attention still degrades; summarizing the customer messages
+          compresses the valuable part and keeps the noise.
+        documentation: "https://www.anthropic.com/research/writing-tools-for-agents"
+
+      - id: "D5T1-04"
+        type: "single"
+        question: "Scenario: Multi-Agent Research System. The coordinator joins the outputs of nine subagents into one input of about 70,000 tokens for the synthesis subagent, well inside the context window of its model. Reviews of 20 reports show that the findings of the first two and the last two subagents appear almost always, while the findings of subagents four to six are often absent. The outputs of those subagents are complete and correct. Which change addresses the root cause?"
+        answers:
+          - { value: "Give subagents four to six a longer task prompt, so that their findings become more detailed", correct: false }
+          - { value: "Put a summary of the key findings at the start of the input and give each detailed result an explicit section header", correct: true }
+          - { value: "Run the synthesis subagent on a model with a larger context window than the one it uses today", correct: false }
+          - { value: "Add the sentence 'use every finding you receive' to the system prompt of the synthesis subagent", correct: false }
+        explanation: >-
+          The pattern is a position effect: content at the start and the end of a long input is processed
+          reliably, content in the middle can be dropped. A key findings summary at the start plus explicit
+          section headers puts every finding in a reliable position and makes the middle easy to navigate. The
+          subagents work correctly, so more detail from them makes the input longer; the input already fits, so a
+          larger window does not change attention; a general instruction does not change the structure of the
+          input.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices#long-context-prompting"
+
+      - id: "D5T1-05"
+        type: "multiple"
+        question: "Scenario: Multi-Agent Research System. The subagents return plain text findings. The final report gives 'the current global market size' with a figure that came from a 2021 survey of 300 European firms, and it leaves out a 2024 global estimate based on shipment data. The report also cannot say on which page either figure stands. Which fields must the output format of the subagents require, so that the synthesis subagent can handle such figures correctly? (choose 3)"
+        answers:
+          - { value: "The publication date of the source and the period that the data covers", correct: true }
+          - { value: "A confidence score from 1 to 10 that the subagent assigns to its own finding", correct: false }
+          - { value: "The location of the source: URL or document name with the page or section", correct: true }
+          - { value: "The methodological context: what was measured, in which population and how", correct: true }
+          - { value: "The full list of search queries and the reasoning steps that led to the finding", correct: false }
+        explanation: >-
+          The synthesis subagent could not see that its figure is older and covers a smaller population, and
+          only metadata shows that: date and data period show which figure is current, the methodological
+          context shows what each one measured and in which population, and the source location makes each
+          claim citable. A self-assigned confidence score says nothing about the age or the scope of a figure
+          and is not calibrated. Search queries and
+          reasoning chains use the limited context of the downstream agent and add no fact about the source.
+        documentation: "https://www.anthropic.com/research/multi-agent-research-system"
+
+      - id: "D5T1-06"
+        type: "single"
+        question: "Scenario: Multi-Agent Research System. Each of six search subagents returns about 12,000 tokens: long page extracts and a narrative of its reasoning. The synthesis subagent has a budget of 30,000 input tokens, so the coordinator cuts every output after 4,500 tokens. Reports now miss statistics and citations that stood near the end of the outputs. Which change is the most effective?"
+        answers:
+          - { value: "Insert a summarizer subagent between the search subagents and the synthesis subagent that shortens every output to 4,500 tokens", correct: false }
+          - { value: "Raise the input budget of the synthesis subagent to 80,000 tokens, so that all six outputs fit without a cut", correct: false }
+          - { value: "Change the search subagents so that they return structured data: key facts, citations and relevance scores, without page extracts or reasoning", correct: true }
+          - { value: "Tell the search subagents to write their most important statistics in the first paragraph of the narrative", correct: false }
+        explanation: >-
+          The downstream budget is fixed, so the upstream agents must send high-signal content: structured key
+          facts with their citations and a relevance score fit the budget and keep exact values. A summarizer in
+          between adds one more lossy step in which numbers and citations can become vague; a larger budget
+          keeps the verbose content and brings back position effects; a reordered narrative is still cut at an
+          arbitrary point and still carries extracts and reasoning.
+        documentation: "https://www.anthropic.com/research/effective-context-engineering-for-ai-agents"
+
+      - id: "D5T1-07"
+        type: "single"
+        question: "Scenario: Customer Support Resolution Agent. The application summarizes older turns when the history grows. After two rounds the summary says: 'The customer wants a refund soon for a recent order and was promised a partial credit.' The original turns held the order number, a credit of 15%, the date March 14 and the wish of the customer to get the money before a trip. Which risk does this show?"
+        answers:
+          - { value: "Tool results that accumulate in the context and use more tokens than their relevance justifies", correct: false }
+          - { value: "The position effect by which a model omits content in the middle of one long input", correct: false }
+          - { value: "A stateless API request that does not hold the earlier turns of the conversation", correct: false }
+          - { value: "Progressive summarization that turns numbers, dates and customer expectations into vague statements", correct: true }
+        explanation: >-
+          Each summarization round rewrites the previous summary, and exact values (15%, March 14, the order
+          number) and the stated expectation of the customer are the first details to become vague. Tool result
+          accumulation is about volume and is not the cause of lost precision here; the lost-in-the-middle effect
+          concerns the position of content inside one long input; the history was sent, so a missing-history
+          problem does not apply.
+        documentation: "https://www.anthropic.com/research/effective-context-engineering-for-ai-agents"
+
+      - id: "D5T1-08"
+        type: "single"
+        question: "A support chat application calls the Claude Messages API directly. Its history store saves only what the customer wrote, and each request sends those texts in order as `user` messages. In turn 3 Claude offered a replacement or a store credit. The customer now writes 'the second option, please', and Claude asks which options the customer means. Which change fixes the root cause?"
+        answers:
+          - { value: "Join all customer texts into one `user` message, so that Claude reads them as a single connected text", correct: false }
+          - { value: "Tell Claude in the system prompt to number its options, so that a customer can refer to each one by number", correct: false }
+          - { value: "Add the `content` of each response to `messages` as an `assistant` message before the next `user` message", correct: true }
+          - { value: "Raise `max_tokens`, so that Claude has room to repeat its earlier offers at the start of each new response", correct: false }
+        explanation: >-
+          The Messages API is stateless by default, and a complete history holds both sides of the conversation:
+          to continue it, the application adds the content of each response to `messages` as an `assistant`
+          message and then the next `user` message. Here the offer of Claude never comes back, so 'the second
+          option' refers to nothing in the request. One joined `user` message changes the form of the customer
+          texts and still leaves out the offer; numbered options are just as absent from the later requests;
+          `max_tokens` limits the length of one response, and Claude cannot repeat an offer that the request
+          does not hold.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/working-with-messages"
+
+      - id: "D5T1-09"
+        type: "single"
+        question: "A prompt holds four long documents (about 60,000 tokens in total) and one question about them. According to the prompting guidance of Anthropic for long context, which layout gives the best results?"
+        answers:
+          - { value: "The question first, then the four documents in order of length, the shortest document first", correct: false }
+          - { value: "The question between the second and the third document, so that it is near all four documents", correct: false }
+          - { value: "The documents at the top, each in its own tags with source metadata, and the question at the end", correct: true }
+          - { value: "The question in the system prompt and the four documents as one block of text without separators", correct: false }
+        explanation: >-
+          The documented guidance for inputs of 20k+ tokens is to put long-form data at the top, to wrap each
+          document in tags with its content and source metadata, and to put the query at the end, which can
+          improve response quality by up to 30 percent in tests. A question before the documents loses that
+          effect; a question in the middle sits in the least reliable position; documents without separators
+          remove the structure that lets Claude tell the sources apart.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices#long-context-prompting"
+
+      - id: "D5T1-10"
+        type: "single"
+        question: "Scenario: Customer Support Resolution Agent. The team added a 'case facts' section to the summarization prompt: on every round the model rewrites the summary and the case facts together. In a session with four rounds, the refund amount changed from $84.37 to 'about $84', and the promised date March 14 became 'mid-March'. Which design fixes this?"
+        answers:
+          - { value: "Run the summarization call with a lower temperature, so that the model copies the case facts more exactly", correct: false }
+          - { value: "Raise the token threshold that triggers summarization, so that a session has two rounds and not four", correct: false }
+          - { value: "Add 'copy all amounts and dates character by character' to the summarization prompt and check a sample each week", correct: false }
+          - { value: "Extract the facts once into a block that code stores and adds unchanged to each prompt, outside the history that is summarized", correct: true }
+        explanation: >-
+          As long as the model regenerates the facts in every round, each round is a new chance to lose
+          precision. A case facts block that is written once from the tool result or the customer statement,
+          stored by the application and inserted unchanged into each prompt never passes through summarization.
+          Lower temperature and a stricter instruction only reduce the rate of drift, and fewer rounds only
+          delay it; none of them gives a guarantee for transactional values.
+        documentation: "https://www.anthropic.com/research/effective-context-engineering-for-ai-agents"
+
+  - name: "5.2 Escalation and ambiguity"
+    questions:
+      - id: "D5T2-01"
+        type: "single"
+        question: "Scenario: Customer Support Resolution Agent. A customer opens the chat with: 'My parcel is two days late. I do not want a bot, connect me to a human agent now.' The agent could find the delivery status with one `lookup_order` call. What should the agent do?"
+        answers:
+          - { value: "Call `lookup_order` first and give the delivery status, then ask if the customer still wants a human agent", correct: false }
+          - { value: "Explain that it can solve delivery questions faster than a human agent and ask for the order number", correct: false }
+          - { value: "Call `escalate_to_human` at once and pass on what the customer reported, without an investigation of its own", correct: true }
+          - { value: "Ask the customer why a human agent is necessary, so that the escalation ticket gets the correct category", correct: false }
+        explanation: >-
+          An explicit request for a human agent is an escalation trigger by itself, and the agent honors it
+          immediately, even when the issue looks simple. An investigation first, a sales pitch for the bot or a
+          question about the reason all delay what the customer asked for and ignore a clearly stated
+          preference. An offer to resolve fits a frustrated customer who did not ask for a human, which is not
+          the case here.
+        documentation: "https://platform.claude.com/docs/en/about-claude/use-case-guides/customer-support-chat"
+
+      - id: "D5T2-02"
+        type: "single"
+        question: "Scenario: Customer Support Resolution Agent. A customer writes: 'This is the third time I contact you. I was charged twice for the same order, this is ridiculous!' The customer does not ask for a human agent. `lookup_order` confirms the double charge, and a refund of a duplicate charge is inside the refund policy of the agent. Which response fits best?"
+        answers:
+          - { value: "Apologize and hand the chat to a human agent at once; return to the refund only if no human agent is free", correct: false }
+          - { value: "Acknowledge the frustration and offer to refund the duplicate charge now; escalate if the customer then asks for a human agent", correct: true }
+          - { value: "Process the refund without a comment on the earlier contacts; mention them only if the customer raises them again", correct: false }
+          - { value: "Apologize and ask the customer to describe the two earlier contacts in detail; act on the charge after that", correct: false }
+        explanation: >-
+          The issue is straightforward and inside the capability of the agent, and the customer did not ask for
+          a human: the agent acknowledges the frustration, offers the resolution, and escalates only if the
+          customer states that preference. Negative sentiment alone is not a trigger and a handover at once would
+          only add waiting time. A silent refund ignores the stated frustration, and a request to retell the
+          earlier contacts adds effort for the customer before any progress.
+        documentation: "https://platform.claude.com/docs/en/about-claude/use-case-guides/customer-support-chat"
+
+      - id: "D5T2-03"
+        type: "single"
+        question: "Scenario: Customer Support Resolution Agent. A teammate proposes this rule: escalate when the sentiment score of the last message is below -0.6, or when the agent rates its own confidence below 70 out of 100. A replay on 500 closed cases shows that 31% of the escalations were simple cases from angry customers, and that the agent decided 22 policy-exception cases alone with a confidence of 90 or more. What is the main weakness of the proposal?"
+        answers:
+          - { value: "The two thresholds are not tuned; a grid search over both values on the 500 cases would remove most of the errors", correct: false }
+          - { value: "A general model measures sentiment badly; a dedicated sentiment model would make the first signal reliable", correct: false }
+          - { value: "The confidence is requested once per case; a rating after each tool call would catch the policy exceptions", correct: false }
+          - { value: "Both signals measure the wrong thing; explicit criteria on policy coverage and tool scope would separate these cases", correct: true }
+        explanation: >-
+          Sentiment describes the mood of the customer and self-reported confidence is not calibrated; neither
+          measures what decides an escalation: an explicit request, a policy gap or exception, or no progress.
+          The replay shows both failure directions, so tuned thresholds only move the errors. A better sentiment
+          model measures the same wrong thing more exactly, and more frequent self-ratings repeat an unreliable
+          signal.
+        documentation: "https://platform.claude.com/docs/en/about-claude/use-case-guides/customer-support-chat"
+
+      - id: "D5T2-04"
+        type: "single"
+        question: "Scenario: Customer Support Resolution Agent. The policy says: 'If our own site lowers the price within 14 days after the purchase, refund the difference.' The policy has no default for requests that it does not cover. A customer asks for a refund of $35 because a competitor now sells the same product for less. In the logs the agent granted such requests in 40% of the cases and refused them in 60%. What should the agent do with this request?"
+        answers:
+          - { value: "Escalate it, because the policy does not cover prices of competitors and the agent must not fill the gap alone", correct: true }
+          - { value: "Grant it, because the 14-day rule shows that the company wants to refund price differences to its customers", correct: false }
+          - { value: "Refuse it, because a request that the policy does not allow in so many words counts as not permitted", correct: false }
+          - { value: "Grant it up to the amount that `process_refund` accepts without approval, and refuse any amount above that limit", correct: false }
+        explanation: >-
+          The policy is silent on competitor prices, and the 40/60 split shows that the agent invents a rule each
+          time. A policy gap is an escalation trigger: a human decides and the policy can be extended. A grant
+          by analogy and a refusal by default are both guesses with a cost (money or a wrongly refused
+          customer). A technical limit of the refund tool is not a policy decision.
+        documentation: "https://www.anthropic.com/research/building-effective-agents"
+
+      - id: "D5T2-05"
+        type: "single"
+        question: "Scenario: Customer Support Resolution Agent. A customer gives the name Maria Jensen and asks for a refund. `get_customer` returns three accounts with that name in different cities. What should the agent do next?"
+        answers:
+          - { value: "Select the account with the most recent order, because a refund request usually follows a recent purchase", correct: false }
+          - { value: "Call `lookup_order` for all three accounts and continue with the account that has a refundable order", correct: false }
+          - { value: "Escalate to a human agent, because an identity question is outside the scope of an automated agent", correct: false }
+          - { value: "Ask the customer for one more identifier, because only the customer can say which of the three accounts is meant", correct: true }
+        explanation: >-
+          Several matches are an ambiguity that only the customer can resolve, and one more identifier (the email address, the postal code or an order number) resolves
+          it in a single turn. The most recent order and the refundable order are heuristics: a wrong guess
+          gives a refund on, or shows data of, the account of another person. An escalation is not necessary,
+          because the agent can make progress with one clarifying question.
+        documentation: "https://code.claude.com/docs/en/agent-sdk/user-input"
+
+      - id: "D5T2-06"
+        type: "multiple"
+        question: "Which situations are appropriate triggers for a customer support agent to escalate a case to a human agent? (choose 3)"
+        answers:
+          - { value: "The customer states in clear words that they want to talk to a human agent", correct: true }
+          - { value: "The last message of the customer has a strongly negative sentiment score", correct: false }
+          - { value: "The request needs a policy exception, or the policy says nothing about it", correct: true }
+          - { value: "The case needed more than three tool calls before the agent could answer", correct: false }
+          - { value: "The agent cannot make meaningful progress after it tried the available steps", correct: true }
+        explanation: >-
+          The reliable triggers are an explicit customer request, a policy exception or gap, and the inability
+          to make meaningful progress. Sentiment shows the mood of the customer and not the difficulty of the
+          case, so an angry customer with a simple issue is better served by a fast resolution. The number of
+          tool calls measures effort: a case with many steps can still be fully inside the policy and the tools
+          of the agent.
+        documentation: "https://www.anthropic.com/research/building-effective-agents"
+
+      - id: "D5T2-07"
+        type: "single"
+        question: "Scenario: Customer Support Resolution Agent. The system prompt holds the full subscription policy and one sentence on handovers: 'Hand difficult cases to a human agent.' In 300 reviewed transcripts the agent handed over 44% of the cancellations that the policy answers directly, and it decided alone on 70% of the requests to waive the early-termination fee, about which the policy says nothing. Which change is the most effective first step?"
+        answers:
+          - { value: "Set the temperature of the agent to 0, so that it takes the same decision for the same kind of request each time", correct: false }
+          - { value: "Add a rule in the application code that hands a conversation to a human agent after ten turns without a closed case", correct: false }
+          - { value: "Replace the sentence with a list of the situations that need a human agent, plus short example cases of a handover and of a resolution", correct: true }
+          - { value: "Move the policy text from the system prompt to a search tool, so that the agent reads only the section that fits the request", correct: false }
+        explanation: >-
+          'Difficult' leaves the boundary to the model, which explains errors in both directions. Explicit
+          criteria (an explicit customer request, a policy exception or gap, no progress) plus few-shot examples
+          that show both a handover and a resolution by the agent target this cause with a prompt change only.
+          A temperature of 0 makes the decisions more uniform and leaves the boundary where it is; a turn count
+          measures effort and not policy coverage; the agent already has the policy, so a search tool changes
+          how the text is found and not when a case needs a human.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices#use-examples-effectively"
+
+      - id: "D5T2-08"
+        type: "single"
+        question: "Scenario: Customer Support Resolution Agent. A frustrated customer reports a wrong item and does not ask for a human agent. The agent acknowledged the frustration and offered a replacement with free return shipping, which the policy allows. The customer answers: 'No. I want to talk to a person. Get me a person.' What should the agent do now?"
+        answers:
+          - { value: "Offer the replacement once more and add a goodwill credit, because the issue is still inside its capability", correct: false }
+          - { value: "Create the replacement order first, so that the problem is solved, and then hand the conversation over", correct: false }
+          - { value: "Explain that a human agent would offer the same replacement and that the waiting time is about 20 minutes", correct: false }
+          - { value: "Escalate to a human agent now and pass on the case details, without another attempt to resolve the issue", correct: true }
+        explanation: >-
+          One offer to resolve is right for a simple issue; once the customer then states the wish for a human, the
+          agent escalates. A second offer with a credit and an argument about waiting time both push against a
+          stated preference. A replacement order that the customer did not accept is an action without consent
+          and can conflict with what the human agent agrees with the customer.
+        documentation: "https://platform.claude.com/docs/en/about-claude/use-case-guides/customer-support-chat"
+
+      - id: "D5T2-09"
+        type: "single"
+        question: "Scenario: Customer Support Resolution Agent. A customer wants a refund. `lookup_order` returned 'not found' for three different order numbers from the customer, `get_customer` finds no account for the email address, and after 22 turns the agent asks for the order number a fourth time. Which behavior should the design require at this point?"
+        answers:
+          - { value: "Escalate to a human agent with a summary of the identifiers that were tried, because the agent makes no progress", correct: true }
+          - { value: "Continue to ask for identifiers until one of them matches, because a refund needs a verified order", correct: false }
+          - { value: "Close the conversation and ask the customer to come back when the correct order number is at hand", correct: false }
+          - { value: "Process the refund for the amount that the customer states, because the customer made a real effort to help", correct: false }
+        explanation: >-
+          The agent used its available steps and repeats itself: the inability to make meaningful progress is an
+          escalation trigger, and the summary saves the human agent from the same lookups. More identical
+          questions extend a loop that already failed four times; closing the case leaves the customer without a
+          path; a refund without a verified order removes a control that exists for financial reasons.
+        documentation: "https://www.anthropic.com/research/building-effective-agents"
+
+      - id: "D5T2-10"
+        type: "single"
+        question: "Scenario: Customer Support Resolution Agent. The system prompt now has explicit escalation criteria, but the agent still decides borderline cases inconsistently: a refund request one day after the return window, a customer who asks 'is anyone there?', a damaged item without a photo. The team wants to add few-shot examples. Which set of examples is the most effective?"
+        answers:
+          - { value: "Twenty examples of clear escalations, so that the agent learns in detail what a correct escalation looks like", correct: false }
+          - { value: "A few examples of angry customers and calm customers, each with the sentiment label that the agent should detect", correct: false }
+          - { value: "A few examples of borderline cases, some escalated and some resolved, each with the reason for the decision", correct: true }
+          - { value: "One long example conversation that shows every tool of the agent, from the first greeting to the closed case", correct: false }
+        explanation: >-
+          Examples steer best when they are relevant and diverse: borderline cases in both directions, with the
+          reasoning, show the agent where the boundary is and why. Examples of escalations only teach a bias
+          toward escalation and say nothing about the boundary; sentiment labels train a signal that does not
+          decide escalation; one long happy-path conversation shows tool use and no decision at the boundary.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices#use-examples-effectively"
+
+  - name: "5.3 Error propagation"
+    questions:
+      - id: "D5T3-01"
+        type: "single"
+        question: |
+          Scenario: Multi-Agent Research System. A report states: 'No published studies exist on this treatment.' The logs of the web search subagent show a timeout of the search API for that query. The code of the subagent catches the exception and returns the result below to the coordinator. What is the most likely root cause of the wrong statement?
+          ```
+          {"status": "success", "results": []}
+          ```
+        answers:
+          - { value: "The synthesis subagent invented the statement because its prompt does not forbid claims without a source", correct: false }
+          - { value: "The subagent hid the failure and reported it as a successful search with no results, which the coordinator took as a fact", correct: true }
+          - { value: "The coordinator split the topic into subtasks that were too narrow, so that the query could not match any study", correct: false }
+          - { value: "The search subagent used a query with too many terms, so that the search API found no page that holds all of them", correct: false }
+        explanation: >-
+          The log shows an access failure, yet the coordinator received an empty result marked as success, so
+          'we could not search' became 'nothing exists'. Silent suppression of an error is the cause. The
+          synthesis subagent reported what it was given; nothing in the evidence points to the decomposition or
+          the query wording, because the query never ran to completion.
+        documentation: "https://code.claude.com/docs/en/agent-sdk/custom-tools#handle-errors"
+
+      - id: "D5T3-02"
+        type: "single"
+        question: "Scenario: Multi-Agent Research System. The web search subagent returns two results to the coordinator. For query 1: failure type 'timeout' after 30 seconds, no results. For query 2: status 'success', zero matches. How should the coordinator treat the two results?"
+        answers:
+          - { value: "Retry both queries, because a result without matches gives the synthesis subagent nothing to work with", correct: false }
+          - { value: "Record both as 'no data found' and continue, because the outcome for the report is the same in both cases", correct: false }
+          - { value: "Stop the research run for query 1 and send query 2 again with the same wording until it returns matches", correct: false }
+          - { value: "Decide on a retry or another source for query 1, and accept query 2 as a valid finding that nothing matched", correct: true }
+        explanation: >-
+          A timeout is an access failure: the answer is unknown, so the coordinator decides on a retry or an
+          alternative source. A successful query with zero matches is information and can go into the report as
+          such. A retry of both wastes calls on a valid answer; recording both as 'no data' turns an outage into
+          a false finding; one timeout is no reason to stop a run, and a repeated identical query that succeeded
+          returns the same empty result.
+        documentation: "https://www.anthropic.com/research/multi-agent-research-system"
+
+      - id: "D5T3-03"
+        type: "single"
+        question: |
+          Scenario: Multi-Agent Research System. For two of six subtasks the coordinator received the result below. The logs show that it delegated the identical query to the same subagent four more times. In fact one source answered with a permanent 'access denied', and the subagent already held results from 7 of 10 sources, which never reached the coordinator. Which root cause explains both the repeated delegation and the lost results?
+          ```
+          {"status": "error", "message": "search unavailable"}
+          ```
+        answers:
+          - { value: "The generic status hides the failure type and the partial results, so the coordinator cannot choose a fitting recovery", correct: true }
+          - { value: "The coordinator prompt has no upper limit for retries, so it repeats a failed delegation without an end", correct: false }
+          - { value: "The subagent has no second search tool, so it cannot reach the tenth source through another route", correct: false }
+          - { value: "The coordinator runs the subagents one after the other, so one slow subagent holds up the other subtasks", correct: false }
+        explanation: >-
+          With 'search unavailable' the coordinator cannot see that the failure is permanent, that it concerns
+          one source, or that 70% of the work is done, so a blind retry is the only move it has. Structured
+          error context makes other decisions possible: continue with the partial results or use an alternative
+          source. A retry limit caps the repeats and still loses the seven results; a second tool or parallel
+          runs do not tell the coordinator what happened.
+        documentation: "https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls"
+
+      - id: "D5T3-04"
+        type: "single"
+        question: "Scenario: Multi-Agent Research System. Five subagents work on a research request. After nine minutes the document analysis subagent fails on one corrupt PDF file. The orchestration code raises the exception, ends the run and discards the finished results of the other four subagents. Users must start again. Which change is the most appropriate?"
+        answers:
+          - { value: "Catch the exception in the document analysis subagent and return an empty analysis, so that the run can finish", correct: false }
+          - { value: "Wrap the whole run in a retry that starts all five subagents again, up to three times, when any of them fails", correct: false }
+          - { value: "Return the failure to the coordinator as a structured error, so that it continues with the other results and reports the gap", correct: true }
+          - { value: "Validate every PDF file before the run starts and reject the research request if one file cannot be opened", correct: false }
+        explanation: >-
+          One failed subtask must not destroy the work of four others: a structured error lets the coordinator
+          keep the finished results, decide about the failed document, and name the gap in the report. An empty
+          analysis hides the failure, which is the opposite anti-pattern. A full restart repeats nine minutes of
+          work and hits the same corrupt file again. Rejecting the request for one bad file still ends the whole
+          workflow on a single failure, only earlier.
+        documentation: "https://www.anthropic.com/research/multi-agent-research-system"
+
+      - id: "D5T3-05"
+        type: "single"
+        question: "Scenario: Multi-Agent Research System. The search API answers about 1 call in 20 with HTTP 503, and a second attempt a few seconds later nearly always succeeds. Today the web search subagent reports every 503 to the coordinator, and the coordinator delegates the whole subtask again, which repeats about 12 searches each time. Which design is the most effective?"
+        answers:
+          - { value: "The coordinator delegates the subtask to two search subagents at the same time and uses the result that arrives first", correct: false }
+          - { value: "The subagent retries the call a few times with a delay, and reports only a failure that persists, with its attempts and partial results", correct: true }
+          - { value: "The subagent skips a search that returns 503 and writes its findings from the searches that worked", correct: false }
+          - { value: "The coordinator gets a rule in its prompt to delegate a failed subtask again up to five times before it gives up", correct: false }
+        explanation: >-
+          A transient failure is cheapest to fix where it happens: a local retry costs one call, not twelve, and
+          the coordinator sees only failures that the subagent could not resolve, with what was attempted and
+          what was found. Two parallel subagents double the cost for every subtask; a skipped search is a silent
+          gap in the findings; a retry rule at the coordinator keeps the expensive repeat of the whole subtask.
+        documentation: "https://www.anthropic.com/research/multi-agent-research-system"
+
+      - id: "D5T3-06"
+        type: "multiple"
+        question: "Scenario: Multi-Agent Research System. The team defines the error object that a subagent returns when it cannot finish its subtask. Which elements let the coordinator decide between a retry, an alternative approach and a report with a noted gap? (choose 3)"
+        answers:
+          - { value: "The failure type, for example timeout, access denied or invalid input", correct: true }
+          - { value: "The complete message history of the subagent up to the moment of the failure", correct: false }
+          - { value: "What the subagent attempted: the query or the source, and its own retries", correct: true }
+          - { value: "A general message for the user that says the service is unavailable at the moment", correct: false }
+          - { value: "The partial results it obtained, and possible alternatives for the missing part", correct: true }
+        explanation: >-
+          Failure type tells the coordinator if a retry can help; the attempted query and the retries tell it
+          what not to repeat; partial results and alternatives let it continue with what exists and fill or name
+          the gap. The complete message history floods the context of the coordinator with low-signal content.
+          A generic user message is the kind of status that hides all context needed for a recovery decision.
+        documentation: "https://www.anthropic.com/research/writing-tools-for-agents"
+
+      - id: "D5T3-07"
+        type: "single"
+        question: "Scenario: Multi-Agent Research System. A report on a company must cover products, finances and litigation. The subagent for financial filings reported a persistent access failure of the filings database; the other two areas have several consistent sources. The user needs the report today and will base decisions on it. How should the synthesis output handle this?"
+        answers:
+          - { value: "Write the finance section from the general knowledge of the model, so that all three areas have content", correct: false }
+          - { value: "Leave out the finance section and deliver a report on products and litigation without a remark", correct: false }
+          - { value: "Mark which findings are well supported and state that the finance area has a gap because its source was unavailable", correct: true }
+          - { value: "Hold back the whole report until the filings database answers again, so that no incomplete report leaves the system", correct: false }
+        explanation: >-
+          Coverage annotations let the reader see what is well supported and where a topic area is missing and
+          why, so the user can decide today and knows what not to rely on. Content from general knowledge looks
+          like researched findings and has no source. A section that is dropped without a remark makes the
+          report look complete. Holding back everything discards two usable areas and misses the deadline for a
+          single failed source.
+        documentation: "https://www.anthropic.com/research/multi-agent-research-system"
+
+      - id: "D5T3-08"
+        type: "single"
+        question: "An MCP server exposes a tool that calls a backend API. For one call the tool input is valid, but the backend API answers with an error. According to the MCP specification, how should the server report this to the client?"
+        answers:
+          - { value: "As a JSON-RPC protocol error with an error code, because every failure belongs in the `error` member", correct: false }
+          - { value: "As a normal tool result with empty `content`, so that the model continues without an interruption", correct: false }
+          - { value: "As a tool result with `isError: true` and a text that says what failed, so that the model can adjust", correct: true }
+          - { value: "As a log notification to the client, with no response to the tool call until the backend API works again", correct: false }
+        explanation: >-
+          The specification has two mechanisms: protocol errors (unknown tool, malformed request) are JSON-RPC
+          errors, and tool execution errors (API failures, input validation, business logic) are reported in
+          the tool result with `isError: true`, so that the model gets actionable feedback and can self-correct.
+          An empty normal result presents a failure as success. A call without a response leaves the client and
+          the model without any information.
+        documentation: "https://modelcontextprotocol.io/specification/2026-07-28/server/tools#error-handling"
+
+      - id: "D5T3-09"
+        type: "single"
+        question: "Scenario: Customer Support Resolution Agent. During a 40-minute outage of the order database, the agent told 212 customers 'this order does not exist'. The `lookup_order` tool returns the text 'No order found' in two cases: when the order number is unknown, and when the database does not answer in time. Which change fixes the root cause?"
+        answers:
+          - { value: "Return an error result with the failure type for a database timeout, and keep 'No order found' for a query that ran and matched nothing", correct: true }
+          - { value: "Tell the agent in the system prompt to call `lookup_order` a second time before it tells a customer that an order does not exist", correct: false }
+          - { value: "Escalate every 'No order found' result to a human agent, so that a person checks the order before the customer gets an answer", correct: false }
+          - { value: "Change the tool text to 'No order found, please try again later', so that both cases get a careful answer", correct: false }
+        explanation: >-
+          The tool gives one answer for two different facts: 'the lookup failed' and 'the lookup worked and found
+          nothing'. An error result with the failure type lets the agent tell the customer about a temporary
+          problem or retry, while a valid empty result still means the number is unknown. A second call returns
+          the same misleading text during an outage; escalating all not-found cases overloads the human agents
+          for a tool defect; one vague text for both cases is wrong for customers with a mistyped number.
+        documentation: "https://code.claude.com/docs/en/agent-sdk/custom-tools#handle-errors"
+
+      - id: "D5T3-10"
+        type: "single"
+        question: |
+          Scenario: Multi-Agent Research System. The coordinator receives the error below from the document analysis subagent. The report is due in one hour. Which action of the coordinator is the best use of this error context?
+          ```
+          failure_type: access_denied (permanent, license expired)
+          attempted: journal archive, 3 requests
+          partial_results: abstracts of 4 of 9 papers
+          alternatives: open preprint server holds 6 of the 9 papers
+          ```
+        answers:
+          - { value: "Delegate the same archive request again with a longer timeout, because three requests are a small sample", correct: false }
+          - { value: "End the research run and tell the user that the report is not possible without the journal archive", correct: false }
+          - { value: "Drop the nine papers from the plan and let the synthesis subagent write the report from the other sources", correct: false }
+          - { value: "Delegate a retrieval from the preprint server, keep the four abstracts, and mark the papers that stay unavailable", correct: true }
+        explanation: >-
+          The error context says the failure is permanent, what exists already and where most of the missing
+          content can be found, so the coordinator can recover: use the alternative, keep the partial results
+          and annotate what stays missing. A retry cannot fix an expired license; ending the run discards a
+          workable path for a single failed source; dropping the papers without a note throws away the partial
+          results and hides a coverage gap.
+        documentation: "https://www.anthropic.com/research/multi-agent-research-system"
+
+  - name: "5.4 Codebase exploration context"
+    questions:
+      - id: "D5T4-01"
+        type: "single"
+        question: "Scenario: Developer Productivity with Claude. An engineer has explored a legacy billing system with the agent for three hours in one session. In the first hour the agent found that invoices are posted through the class `InvoiceLedgerGateway`. Now the agent answers 'services like this typically use a repository class for posting' and, two questions later, names a class that does not exist in the repository. What is the most likely root cause?"
+        answers:
+          - { value: "The `Grep` tool works on a stale index, so later searches no longer find the classes that earlier searches returned", correct: false }
+          - { value: "The session context has degraded: the early findings are buried under later output, so the agent falls back on generic patterns", correct: true }
+          - { value: "The agent has no project `CLAUDE.md` that lists the class names, so it cannot know any class of this repository", correct: false }
+          - { value: "The built-in tools return different results for the same query, so the agent cannot give two consistent answers", correct: false }
+        explanation: >-
+          Answers that name typical patterns in place of the specific classes found earlier, together with
+          inconsistent answers, are the signs of context degradation in a long session: recall of early content
+          falls as the context grows and after it is summarized. `Grep` searches the files directly and has no
+          index that can go stale; the agent did find the class in hour one, so a missing `CLAUDE.md` is not the
+          cause; the tools are deterministic for the same files, the model's use of an overfull context is not.
+        documentation: "https://www.anthropic.com/research/effective-context-engineering-for-ai-agents"
+
+      - id: "D5T4-02"
+        type: "single"
+        question: "Scenario: Developer Productivity with Claude. The agent maps an unfamiliar order system over a session of about 200 tool calls. Engineers ask follow-up questions for hours, and the later answers contradict facts that the agent established early (which module owns tax rounding, which queue the refund job reads). The engineers want to stay in one session. Which approach counteracts this most effectively?"
+        answers:
+          - { value: "Tell the agent in the system prompt to answer only with class names that exist and never with general patterns", correct: false }
+          - { value: "Have the agent read every relevant source file again before each answer, so that each answer rests on fresh tool output", correct: false }
+          - { value: "Have the agent record each key finding in a scratchpad file and read that file before it answers later questions", correct: true }
+          - { value: "Move the agent to a model with a larger context window, so that all 200 tool results stay in the conversation", correct: false }
+        explanation: >-
+          A scratchpad file keeps the key findings outside the context window, in a short and stable form that
+          the agent pulls back in when it needs them, so they do not depend on recall from a long history or on
+          what a summary kept. A prompt rule does not bring the lost facts back; a fresh read of all files before
+          each answer adds even more verbose output to the context and is slow; a larger window holds more
+          tokens but does not stop recall from falling as the context grows.
+        documentation: "https://www.anthropic.com/research/effective-context-engineering-for-ai-agents"
+
+      - id: "D5T4-03"
+        type: "single"
+        question: "Scenario: Code Generation with Claude Code. The main session holds a refactoring plan for the refund module that took an hour to work out with the developer. Before the refactoring starts, Claude must find every test file that covers refund calculation in a repository of 1,900 files. The search needs many search and file-read tool calls, and the plan needs only the resulting list of files. Which approach is the most effective?"
+        answers:
+          - { value: "Run `/clear` first, do the search in the empty conversation and then paste the refactoring plan back in by hand", correct: false }
+          - { value: "Run the search in the main session and ask Claude to forget the search output once the list is complete", correct: false }
+          - { value: "Add the full directory listing of the repository to `CLAUDE.md`, so that Claude knows all test files at startup", correct: false }
+          - { value: "Delegate the search to a subagent that works in its own context and reports back only the list of test files", correct: true }
+        explanation: >-
+          A subagent runs in its own context window: its searches and file reads stay there, and the main
+          conversation receives only the summary, so the plan is not pushed aside by discovery output. `/clear`
+          empties the conversation and puts the hour of planning at risk; the model cannot remove content from
+          its own context on request; a directory listing in `CLAUDE.md` loads into every session and still
+          does not say which tests cover refund calculation.
+        documentation: "https://code.claude.com/docs/en/sub-agents"
+
+      - id: "D5T4-04"
+        type: "single"
+        question: "A coordinator built with the Claude Agent SDK delegates the task 'trace the refund flow dependencies' to a subagent. The subagent reads 34 files and runs 12 searches before it finishes. What does the context of the coordinator receive from this work?"
+        answers:
+          - { value: "The final message of the subagent; the intermediate tool calls and their results stay inside the subagent", correct: true }
+          - { value: "The complete transcript of the subagent, which is appended to the conversation history of the coordinator", correct: false }
+          - { value: "The contents of the 34 files, because the file reads of a subagent are shared with the agent that spawned it", correct: false }
+          - { value: "Nothing by default; the coordinator must read the transcript file of the subagent to learn the result", correct: false }
+        explanation: >-
+          Each subagent runs in its own conversation; intermediate tool calls and results stay inside it and
+          only its final message returns to the parent as the result of the delegation. That is why a subagent
+          can read dozens of files without filling the coordinator's context. The transcript is not appended
+          to the parent's history, file reads are not shared between the two contexts, and the result does
+          arrive without any read of a transcript file.
+        documentation: "https://code.claude.com/docs/en/agent-sdk/subagents"
+
+      - id: "D5T4-05"
+        type: "single"
+        question: "Scenario: Developer Productivity with Claude. In phase 1 the coordinator mapped a legacy monolith: 6 modules, the entry points of each module and the fact that all money values pass through `MoneyUtil`. For phase 2 it spawns three subagents with prompts such as 'Trace the refund flow dependencies'. The logs show that each subagent spends its first 30 tool calls on the same module mapping, and two of them report different entry points for the refund flow. Which change is the most effective?"
+        answers:
+          - { value: "Add the phase 1 findings to the system prompt of the coordinator, so that the three subagents inherit them", correct: false }
+          - { value: "Summarize the key findings of phase 1 and put that summary into the prompt that each phase 2 subagent starts with", correct: true }
+          - { value: "Give the three subagents the `Bash` tool in addition, so that they can map the modules with faster shell commands", correct: false }
+          - { value: "Raise the turn limit of the three subagents, so that each one has enough turns left after its own module mapping", correct: false }
+        explanation: >-
+          A subagent starts with a fresh context that does not hold the parent's conversation; the prompt string
+          of the delegation is the only content that passes from parent to subagent. A summary of the phase 1
+          findings in that prompt gives all three the same starting facts and removes the repeated mapping. The
+          parent's system prompt is not passed to a subagent; faster mapping and more turns keep the duplicate
+          work and do not make the three subagents agree on the entry points.
+        documentation: "https://code.claude.com/docs/en/agent-sdk/subagents"
+
+      - id: "D5T4-06"
+        type: "single"
+        question: "A long Claude Code exploration session is compacted. Which item does Claude Code load again from disk after the compaction, so that its content does not depend on the conversation summary?"
+        answers:
+          - { value: "A constraint that the developer typed in the first message of the session", correct: false }
+          - { value: "The output of the search calls that Claude ran during the discovery phase", correct: false }
+          - { value: "The `CLAUDE.md` file in the root directory of the project", correct: true }
+          - { value: "The context that a hook added to the conversation after an earlier edit", correct: false }
+        explanation: >-
+          Compaction replaces the conversation history with a summary, and the project-root `CLAUDE.md` is then
+          re-read from disk, so its content survives in full. Instructions given only in the conversation, tool
+          output from discovery and context that a hook added earlier are all part of the history and are
+          summarized with it, so details from them can be lost. A rule that must hold for the whole session
+          therefore belongs in `CLAUDE.md`, not in a chat message.
+        documentation: "https://code.claude.com/docs/en/context-window"
+
+      - id: "D5T4-07"
+        type: "single"
+        question: "Scenario: Code Generation with Claude Code. A developer has spent a long session on discovery in a legacy payment module: about 60 file reads and several large search dumps fill the context. The findings that matter now are the five interfaces that must change and the two test commands. The developer wants to go on with the implementation in the same conversation. Which step is the most effective before the implementation starts?"
+        answers:
+          - { value: "Run `/context` to see which categories of content take the most space in the context window of the session", correct: false }
+          - { value: "Run `/clear` and begin the implementation with a new prompt that only names the payment module as the target", correct: false }
+          - { value: "Go on without any action and let the automatic compaction decide what is kept when the window is nearly full", correct: false }
+          - { value: "Run `/compact` with focus instructions that name the five interfaces and the two test commands as content to keep", correct: true }
+        explanation: >-
+          `/compact` summarizes the conversation so far and frees context while the same conversation goes on,
+          and its optional instructions decide what the summary keeps. Here that removes the verbose discovery
+          output and keeps the findings the implementation needs. `/context` only shows the usage; `/clear`
+          starts an empty conversation and drops the findings; the automatic pass keeps what it judges to be
+          important, which may not be the five interfaces and the test commands.
+        documentation: "https://code.claude.com/docs/en/context-window"
+
+      - id: "D5T4-08"
+        type: "single"
+        question: "Scenario: Developer Productivity with Claude. A nightly job runs a coordinator that sends one subagent to each of 6 services of a legacy system; a full run takes 90 minutes. The job runs in a short-lived CI container whose local disk is discarded with it; a network volume stays. Twice this week the container was killed after 4 services were finished, and the restarted job analyzed all 6 services again from zero. Which design gives the most reliable recovery?"
+        answers:
+          - { value: "Keep the session ID of the coordinator in the CI system, and resume that session in the new container on restart", correct: false }
+          - { value: "Have each agent export its state to a known place on the volume, and have the coordinator load a manifest on restart", correct: true }
+          - { value: "Tell the coordinator in its prompt to keep the full report of each subagent in its own conversation history", correct: false }
+          - { value: "Wrap the whole job in a retry loop with a longer timeout, so that a killed run starts again without manual action", correct: false }
+        explanation: >-
+          State that each agent exports to a known, durable location survives the death of the process, and a
+          manifest tells the restarted coordinator which services are done and where their results are, so only
+          the 2 open services run. Session files are local to the machine that created them, so a new container
+          cannot resume the session unless the transcripts are stored elsewhere; a conversation history lives in
+          the killed process and its local files; a retry loop automates the restart but repeats all 6 services.
+        documentation: "https://code.claude.com/docs/en/agent-sdk/sessions"
+
+      - id: "D5T4-09"
+        type: "single"
+        question: |
+          Scenario: Developer Productivity with Claude. A coordinator explores a legacy system with one subagent per service. The transcript of one subagent holds several hundred tool results. After a crash the coordinator loads this manifest and starts the open subagents again:
+          ```
+          {
+            "run": "2026-03-02-legacy-map",
+            "agents": [
+              { "service": "ledger", "done": true },
+              { "service": "payments", "done": false },
+              { "service": "refunds", "done": false }
+            ]
+          }
+          ```
+          The restarted `payments` subagent traces the currency rounding again, although the `ledger` subagent had already located it, and the final report of the run has no content for `ledger`. Which change to the state export fixes both problems?
+        answers:
+          - { value: "Write the manifest once at the end of the run, so that it always describes a complete and consistent state", correct: false }
+          - { value: "Store the complete transcript of each subagent in the manifest, and load all transcripts into the coordinator on resume", correct: false }
+          - { value: "Export status, key findings with file paths and open questions per agent, and inject them into prompts on resume", correct: true }
+          - { value: "Add a timestamp and a retry counter to each agent entry, so that the coordinator can order the restarts", correct: false }
+        explanation: >-
+          A flag that only says 'done' loses what the agent found. A structured export with status, key findings
+          (with file paths) and open questions lets the coordinator rebuild the report for finished services and
+          put the facts that other agents need into the prompts of the restarted subagents. A manifest that is
+          written only at the end does not exist after a crash; full transcripts fill the coordinator's context
+          with verbose output; timestamps and retry counters describe the restarts, not the findings.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices"
+
+      - id: "D5T4-10"
+        type: "multiple"
+        question: "Scenario: Developer Productivity with Claude. A team plans a multi-hour exploration of a legacy monolith of 4,000 files with the agent. In a test run the agent gave inconsistent answers after about two hours, and most of the context was raw search and file output. Which measures reduce this problem? (choose 3)"
+        answers:
+          - { value: "Delegate verbose investigations, such as 'find all callers of the refund API', to subagents that return a summary", correct: true }
+          - { value: "Keep a findings file that the agent updates after each discovery and consults when a later question comes in", correct: true }
+          - { value: "Raise `max_tokens`, so that the agent can repeat all earlier findings in full in each of its answers", correct: false }
+          - { value: "Summarize the findings of a finished exploration phase and start the next phase from that summary", correct: true }
+          - { value: "Tell the agent in the system prompt to remember every class name exactly for the rest of the session", correct: false }
+        explanation: >-
+          All three correct measures keep the working context small and the key facts in a compact, durable
+          form: subagents hold the verbose discovery output in their own context, a scratchpad file keeps
+          findings outside the context window, and a phase summary replaces raw output as the start of the next
+          phase. `max_tokens` limits the length of one response and repeated findings would fill the context
+          even faster; an instruction to remember does not change what the model can recall from an overfull
+          context.
+        documentation: "https://www.anthropic.com/research/multi-agent-research-system"
+
+  - name: "5.5 Human review and confidence"
+    questions:
+      - id: "D5T5-01"
+        type: "single"
+        question: "Scenario: Structured Data Extraction. The pipeline extracts fields from supplier documents, and a human checks every extraction. On a labeled set of 10,000 documents the overall field accuracy is 97%. A manager proposes to stop the human check for all documents. The set mixes typed invoices, scanned delivery notes and handwritten customs forms, and nobody has looked at the result for each type. Which step is the most effective first step?"
+        answers:
+          - { value: "Add more few-shot examples to the extraction prompt until the overall accuracy on the set reaches 99%", correct: false }
+          - { value: "Stop the human check for one month as a trial and count the complaints from the downstream systems", correct: false }
+          - { value: "Break the accuracy down by document type and by field to see whether every segment performs at the same level", correct: true }
+          - { value: "Run each document through the extraction twice and keep the human check only where the two runs differ", correct: false }
+        explanation: >-
+          An aggregate figure can hide a segment that performs badly: a small document type or a single field
+          with a high error rate barely moves the 97%. The breakdown by document type and field shows where
+          automation is safe and costs only an analysis of data that already exists. A higher overall figure can
+          hide the same weak segment; a trial without review lets errors reach downstream systems; two runs
+          that agree can both be wrong in the same way.
+        documentation: "https://platform.claude.com/docs/en/test-and-evaluate/develop-tests"
+
+      - id: "D5T5-02"
+        type: "single"
+        question: "Scenario: Structured Data Extraction. The target for automation without human review is 98% field accuracy. A labeled validation set gives these results: invoices 99.2% (8,200 documents), purchase orders 98.4% (1,500 documents), customs declarations 71% (300 documents). The overall figure is 98.2%. Which decision fits these results?"
+        answers:
+          - { value: "Automate all three document types, because the overall accuracy of the pipeline is above the 98% target", correct: false }
+          - { value: "Automate invoices and purchase orders, and keep customs declarations in human review until that segment meets the target", correct: true }
+          - { value: "Keep human review for all three document types, because one segment below the target makes the whole pipeline unsafe", correct: false }
+          - { value: "Remove customs declarations from the validation set, because 300 documents are too few to influence the decision", correct: false }
+        explanation: >-
+          The decision to reduce review is taken per segment: invoices and purchase orders meet the target on
+          their own, customs declarations do not, and their 71% is masked in the overall 98.2% only because the
+          segment is small. Automation of all types sends about 29% wrong customs data downstream; review of
+          everything wastes reviewer capacity on segments that are proven; removal of the weak segment from the
+          set hides the problem while the documents still arrive in production.
+        documentation: "https://platform.claude.com/docs/en/test-and-evaluate/develop-tests"
+
+      - id: "D5T5-03"
+        type: "single"
+        question: "Scenario: Structured Data Extraction. Since last quarter, extractions with high model confidence go to the accounting system without human review; only low-confidence extractions are checked. A supplier then changed its invoice layout, and for six weeks the pipeline wrote the net amount into the `total_gross` field with high confidence before an auditor noticed. Which change detects such a pattern earliest?"
+        answers:
+          - { value: "Review a recurring random sample of the high-confidence extractions and track the error rate that the reviewers find", correct: true }
+          - { value: "Lower the confidence threshold, so that a larger share of all extractions lands in the human review queue", correct: false }
+          - { value: "Add a JSON schema check that rejects every extraction in which `total_gross` is missing or is not a number", correct: false }
+          - { value: "Tell the model in the prompt to report low confidence whenever the layout of a document looks unfamiliar", correct: false }
+        explanation: >-
+          A confident error never reaches a queue that holds only low-confidence items, so the automated stream
+          needs its own measurement: a recurring random sample of high-confidence extractions gives an ongoing
+          error rate and shows a new error pattern within one sample period. A lower threshold still passes
+          errors the model is sure about; the wrong value is a valid number, so a schema check accepts it; a
+          prompt instruction relies on the same self-assessment that failed here.
+        documentation: "https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents"
+
+      - id: "D5T5-04"
+        type: "single"
+        question: "Scenario: Structured Data Extraction. Reviewers can check 200 auto-accepted extractions per week to measure the ongoing error rate. The volume is 90% invoices, 8% purchase orders and 2% customs declarations. With a simple random sample over all documents, about 4 customs declarations are checked per week, and the error rate for that type swings between 0% and 50%. Which sampling design is the most effective within the same budget?"
+        answers:
+          - { value: "Sample only the customs declarations, because the other two document types have shown a low error rate so far", correct: false }
+          - { value: "Sample the 200 extractions with the lowest confidence scores among the auto-accepted ones in each week", correct: false }
+          - { value: "Sample the first 200 auto-accepted extractions of each week, so that the result is available early in the week", correct: false }
+          - { value: "Sample at random within each document type with a fixed minimum per type, so that rare types get enough checks", correct: true }
+        explanation: >-
+          Stratified random sampling draws at random inside each stratum (here the document type) with a quota
+          per stratum, so the rare type gets enough checks for a stable error rate while the common types stay
+          measured. A sample of customs declarations alone leaves 98% of the volume unmeasured and blind to new
+          patterns; the lowest-confidence items are not a random sample, so they give no error rate for the
+          stream and miss confident errors; the first 200 of the week are biased by arrival order.
+        documentation: "https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents"
+
+      - id: "D5T5-05"
+        type: "single"
+        question: "Scenario: Structured Data Extraction. The model returns one confidence score for each document, and documents below 0.8 go to a reviewer who checks all 22 fields. Reviewers report that in most of these documents 20 fields are correct and the doubt concerns `tax_id` or `iban`. Documents with a score of 0.9 still sometimes hold a wrong `iban`. Which change is the most effective?"
+        answers:
+          - { value: "Lower the document threshold from 0.8 to 0.7, so that the reviewers receive fewer documents with 22 fields each", correct: false }
+          - { value: "Have the model output a confidence score for each field, and route the individual low-confidence fields to review", correct: true }
+          - { value: "Mark `tax_id` and `iban` as required in the JSON schema, so that the model always fills these two fields", correct: false }
+          - { value: "Ask the reviewers to check only `tax_id` and `iban` in every document that falls below the threshold of 0.8", correct: false }
+        explanation: >-
+          One score for a document mixes 22 fields: a weak `iban` is averaged out by 20 safe fields, and a low
+          score sends all 22 fields to review. Scores at field level point review attention at the fields in
+          doubt and catch a doubtful `iban` in a document that looks fine overall. A lower document threshold
+          passes more wrong fields; a required field is filled but not more correct; a fixed pair of fields
+          ignores doubts in other fields and still misses the 0.9 documents.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/structured-outputs"
+
+      - id: "D5T5-06"
+        type: "single"
+        question: "Scenario: Structured Data Extraction. The model outputs a confidence score for each field. The team chose 0.9 as the limit for automation without review 'because it sounds safe'. In production 88% of all fields score above 0.9, and an audit finds that fields with a score above 0.9 are wrong in 6% of the cases for `delivery_date` and in 0.3% for `invoice_number`. Reviewer capacity is fixed. Which step is the most effective?"
+        answers:
+          - { value: "Raise the limit to 0.99 for all fields, so that only the most certain extractions skip the human review", correct: false }
+          - { value: "Tell the model in the prompt to be more conservative and to give scores above 0.9 only when it is sure", correct: false }
+          - { value: "Measure the real accuracy per score range and field on a labeled validation set, and set each threshold from that", correct: true }
+          - { value: "Set the temperature to 0, so that the model returns the same confidence score for the same document each time", correct: false }
+        explanation: >-
+          A self-reported score means nothing until it is compared with ground truth. A labeled validation set
+          shows the observed accuracy for each score range and field, so the threshold for `delivery_date` can
+          be set where the accuracy meets the target while `invoice_number` keeps a lower one. A blanket 0.99 is
+          again a guess and floods the fixed reviewer capacity; a prompt request for caution shifts the scores
+          without a link to accuracy; a repeatable score is not a correct one.
+        documentation: "https://platform.claude.com/docs/en/test-and-evaluate/develop-tests"
+
+      - id: "D5T5-07"
+        type: "single"
+        question: "A team says that the field-level confidence scores of its extraction model are 'calibrated'. What must be true for this statement to hold?"
+        answers:
+          - { value: "The model returns the same score when the same document is processed a second time with the same prompt", correct: false }
+          - { value: "Every extraction with a score above 0.5 is correct, and every extraction with a score below 0.5 is wrong", correct: false }
+          - { value: "The scores are part of the JSON schema, so each field of the output carries a number between 0 and 1", correct: false }
+          - { value: "On labeled data, the share of correct values in each score range is close to the score of that range", correct: true }
+        explanation: >-
+          Calibration is a relation between the score and the observed accuracy: among the fields that score
+          about 0.9, about 90% are correct when checked against labels. Only then can a threshold be read as an
+          expected error rate. A repeatable score is consistent but can be consistently wrong; a perfect split
+          at 0.5 is not what a probability means; a schema guarantees that the number is present and well
+          formed, not that it reflects accuracy.
+        documentation: "https://platform.claude.com/docs/en/test-and-evaluate/develop-tests"
+
+      - id: "D5T5-08"
+        type: "single"
+        question: "Scenario: Structured Data Extraction. A supply contract states the effective date 1 March 2026 on its cover page and 1 April 2026 in clause 2. The pipeline returns `effective_date: 2026-03-01` with a confidence of 0.95, and the value goes to the billing system without review. About 3% of the contracts hold such an internal contradiction. Which design handles these documents best?"
+        answers:
+          - { value: "Have the model flag the field as contradictory with both values and their locations, and route it to human review", correct: true }
+          - { value: "Tell the model to take the value that appears first in the document, so that the result is the same on each run", correct: false }
+          - { value: "Tell the model to return `null` for the field when the document contradicts itself, and let billing use a default", correct: false }
+          - { value: "Raise the confidence threshold for `effective_date` to 0.97, so that the value of 0.95 no longer passes on its own", correct: false }
+        explanation: >-
+          The document itself is ambiguous, so no rule inside the model can know which date the parties meant;
+          a person must decide, and the flag with both values and where they stand makes that review fast. A
+          first-value rule is consistent but arbitrary and wrong in part of the cases; `null` with a default
+          hides the conflict and bills on an invented date; a higher threshold depends on the score, and the
+          model was confident about a value that the source contradicts.
+        documentation: "https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/reduce-hallucinations"
+
+      - id: "D5T5-09"
+        type: "single"
+        question: "Scenario: Structured Data Extraction. About 2,500 fields per day fall below their calibrated thresholds, and three reviewers can check 400 fields per day. The queue is processed in order of arrival, so most flagged fields are never checked. Last week an unchecked `bank_account` field with a confidence of 0.31 caused a wrong payment, while reviewers spent the day on `contact_fax` fields that scored 0.78. Which change makes the best use of the reviewers?"
+        answers:
+          - { value: "Lower all thresholds until about 400 fields per day are flagged, so that the reviewers can clear the whole queue", correct: false }
+          - { value: "Draw 400 fields at random from the daily queue, so that every flagged field has the same chance of a check", correct: false }
+          - { value: "Order the queue by lowest confidence and by the business impact of the field, and check the top of that order first", correct: true }
+          - { value: "Send each flagged field to the model again with a request to verify its own value before a human sees it", correct: false }
+        explanation: >-
+          With less capacity than demand, review attention must go where an error is most likely and most
+          costly: lowest confidence first, weighted by what a wrong value does (a payment field before a fax
+          number). Lower thresholds shrink the queue by auto-accepting fields that the calibration marked as
+          risky; a random draw gives the `bank_account` field the same chance as a fax number; a second pass by
+          the same model on the same document tends to repeat the same reading and does not add capacity.
+        documentation: "https://platform.claude.com/docs/en/test-and-evaluate/develop-tests"
+
+      - id: "D5T5-10"
+        type: "multiple"
+        question: "Scenario: Structured Data Extraction. The team wants to let high-confidence extractions skip human review. Which measures does the team need to make this safe? (choose 2)"
+        answers:
+          - { value: "A labeled validation set shows that the accuracy meets the target for every document type and field that is automated", correct: true }
+          - { value: "The overall accuracy across all documents was above the target in each of the last three weekly reports", correct: false }
+          - { value: "A recurring stratified random sample of the auto-accepted extractions is checked by reviewers to track the error rate", correct: true }
+          - { value: "All extractions pass the JSON schema validation, so every required field is present and has the right type", correct: false }
+          - { value: "The average confidence score that the model reports has gone up since the last change to the prompt", correct: false }
+        explanation: >-
+          Two things make automation safe: proof per segment that the accuracy holds for each document type and
+          field, and an ongoing stratified sample of the automated stream that measures the error rate and shows
+          new error patterns. An overall figure can mask a weak segment; schema validation checks structure and
+          types, not whether a value matches the document; a higher self-reported confidence says nothing
+          until it is compared with labeled data.
+        documentation: "https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents"
+
+  - name: "5.6 Provenance and uncertainty"
+    questions:
+      - id: "D5T6-01"
+        type: "single"
+        question: "Scenario: Multi-Agent Research System. The final report on battery recycling holds 40 factual claims and no usable sources. The logs show that the web search subagent returned every finding with its URL, that the document analysis subagent returned every finding with a document name, and that the synthesis subagent then returned a text of 600 words without any URL or document name. What is the most likely root cause?"
+        answers:
+          - { value: "The report subagent has no web search tool, so it cannot look up the sources for the claims that it receives", correct: false }
+          - { value: "The web search subagent returns too many results, so the URLs are cut off when its output reaches the coordinator", correct: false }
+          - { value: "The coordinator passes the findings of the two subagents to the synthesis subagent in the wrong order", correct: false }
+          - { value: "The synthesis step compresses the findings into prose and does not keep the link between each claim and its source", correct: true }
+        explanation: >-
+          The logs show sources on the input side of the synthesis step and none on its output side: attribution
+          is lost where findings are summarized without the mapping from claim to source. The report subagent
+          cannot restore what it never received, and a new search may attach a different source than the one the
+          claim came from; the logs show that the URLs did arrive, so nothing was cut off; the order of the
+          findings does not remove sources.
+        documentation: "https://www.anthropic.com/research/multi-agent-research-system"
+
+      - id: "D5T6-02"
+        type: "single"
+        question: "Scenario: Multi-Agent Research System. Reviewers reject reports because they cannot tell which source supports which statement. Today each subagent returns free text, and the report ends with a list of all URLs that were visited during the run. Which change is the most effective?"
+        answers:
+          - { value: "Require each subagent to return structured records of claim, source and excerpt, and keep them through synthesis", correct: true }
+          - { value: "Add an instruction to the prompt of the synthesis subagent that every sentence of its text must name a source", correct: false }
+          - { value: "Pass the full text of all fetched pages through every stage, so that the report subagent can find the sources itself", correct: false }
+          - { value: "Sort the list of visited URLs at the end of the report by how often each page was opened during the run", correct: false }
+        explanation: >-
+          A structured mapping from each claim to its source (URL or document name) and the relevant excerpt,
+          produced where the source is read and preserved by every later stage, is what makes a statement
+          traceable. An instruction to cite does not help a stage whose input holds no claim-level sources and
+          invites invented ones; full page texts in every stage flood the context and leave the matching to
+          chance; a sorted URL list is still a bibliography without a link to single statements.
+        documentation: "https://www.anthropic.com/research/multi-agent-research-system"
+
+      - id: "D5T6-03"
+        type: "single"
+        question: "A synthesis agent receives two structured findings with the same claim, 'the plant reached full capacity in 2024': one from a company filing and one from a trade journal. It merges them into one sentence. How should it treat the claim-source mappings?"
+        answers:
+          - { value: "Keep the source of the finding that arrived first, because a single claim needs a single source in the report", correct: false }
+          - { value: "Merge the mappings, so that the combined claim carries both sources together with their excerpts", correct: true }
+          - { value: "Drop both sources, because a claim that two sources confirm counts as common knowledge", correct: false }
+          - { value: "Keep the claim twice in the report, once per source, so that neither of the two mappings changes", correct: false }
+        explanation: >-
+          When findings are combined, their mappings are merged, not reduced: the one statement keeps both
+          sources and excerpts, which also shows the reader that it is confirmed twice. A single kept source
+          throws away evidence and the proof of independent confirmation; a claim without sources cannot be
+          checked, however many sources agreed; a repeated statement keeps the mappings but makes the report
+          redundant and hides that the two sources say the same thing.
+        documentation: "https://www.anthropic.com/research/multi-agent-research-system"
+
+      - id: "D5T6-04"
+        type: "single"
+        question: "Scenario: Multi-Agent Research System. For a market report, a national statistics office gives the share of electric cars in new registrations as 12.4%, and an industry association gives 17.1%. Both sources are credible, and they define 'electric car' differently (with and without plug-in hybrids). The synthesis subagent writes 'about 15%'. Which behavior should the system require?"
+        answers:
+          - { value: "Report the value of the statistics office alone, because an official body outranks an industry association", correct: false }
+          - { value: "Report the higher value alone, because it rests on the wider definition and so includes the lower value", correct: false }
+          - { value: "Report both values with their sources, and state the conflict and the difference in definition next to them", correct: true }
+          - { value: "Report neither value, and write that no reliable figure exists as long as the two sources disagree", correct: false }
+        explanation: >-
+          When credible sources give different statistics, the report keeps both values with attribution and
+          annotates the conflict, here with the methodological reason, so the reader can judge. An average such
+          as 'about 15%' is a number that no source states. A silent choice of one source, by rank or by size
+          of the value, is arbitrary and hides the other measurement; no value at all withholds two sound,
+          explainable figures from the reader.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices"
+
+      - id: "D5T6-05"
+        type: "single"
+        question: "Scenario: Multi-Agent Research System. The report on remote work has a section 'Contradictory evidence' that says: 'Source A reports that 38% of the firms offer remote work, source B reports 62%'. A reader points out that A is a survey from 2021 and B a survey from 2024 by the same institute. The findings that the subagents return hold the claim, the URL and an excerpt. Which change prevents this error most effectively?"
+        answers:
+          - { value: "Require the subagents to add the publication or data collection date to each finding in their structured output", correct: true }
+          - { value: "Require the synthesis subagent to drop the older of two values whenever two sources report on the same measure", correct: false }
+          - { value: "Require the web search subagent to return only sources that were published within the last twelve months", correct: false }
+          - { value: "Require a third source for every pair of values that differ, so that a majority decides which value is reported", correct: false }
+        explanation: >-
+          Without dates, two measurements from different years look like a contradiction. A required date field
+          in each finding lets the synthesis read 38% and 62% as a change over time and report it as a trend.
+          A rule to drop the older value removes the trend and still needs the date that the findings lack; a
+          twelve-month filter throws away the history that the topic needs; a majority vote treats a change
+          over time as a dispute and can settle it with the wrong year.
+        documentation: "https://code.claude.com/docs/en/agent-sdk/structured-outputs"
+
+      - id: "D5T6-06"
+        type: "single"
+        question: "Scenario: Multi-Agent Research System. The document analysis subagent reads two filings of the same company. One states the 2025 revenue as $4.2M, the other as $4.6M. Neither filing refers to the other or marks itself as a correction. In test runs the subagent either returns only $4.6M without a remark or stops with the message 'inconsistent data, cannot complete'. How should the subagent behave?"
+        answers:
+          - { value: "Return the value from the filing with the later date, and mention the other value only if the coordinator asks", correct: false }
+          - { value: "Stop the analysis and return an error, so that the coordinator can end the research run before synthesis", correct: false }
+          - { value: "Send both values straight to the synthesis subagent, and let that subagent choose the one that fits the text", correct: false }
+          - { value: "Finish the analysis and return both values with their sources and a conflict note, so that the coordinator decides", correct: true }
+        explanation: >-
+          The subagent's job is complete and honest analysis: it finishes, includes both values with their
+          sources and marks the conflict, and the coordinator decides how to reconcile them (for example with a
+          further lookup) before synthesis. A silent choice hides the conflict from every later stage; a stop
+          throws away the rest of the analysis for one conflict that can be reported; a choice by 'fit' in the
+          synthesis subagent is arbitrary and skips the coordinator that has the overview.
+        documentation: "https://www.anthropic.com/research/multi-agent-research-system"
+
+      - id: "D5T6-07"
+        type: "single"
+        question: "Scenario: Multi-Agent Research System. A report states: 'The supplement lowers blood pressure by 30%.' The source called this 'a preliminary result from a pilot study with 40 participants', and a larger review in the findings reports no effect. Three other statements in the report are backed by several large studies that agree. Which report structure handles this best?"
+        answers:
+          - { value: "Remove every statement that any source disputes, so that the report holds only findings without contradiction", correct: false }
+          - { value: "Add one general notice at the top of the report that some of its statements may rest on limited evidence", correct: false }
+          - { value: "Put established and contested findings in separate sections, and keep each source's own wording on method and certainty", correct: true }
+          - { value: "Have the report subagent attach a certainty percentage to each statement, based on its own judgment of the topic", correct: false }
+        explanation: >-
+          Explicit sections for established and contested findings, with the sources' own characterization
+          ('preliminary', 40 participants) and method context, tell the reader how much weight each statement
+          carries. Removal of contested statements hides a live question and the review that found no effect;
+          a general notice does not say which statement is weak; a percentage from the report subagent is an
+          invented figure that replaces what the sources themselves said.
+        documentation: "https://www.anthropic.com/research/multi-agent-research-system"
+
+      - id: "D5T6-08"
+        type: "single"
+        question: "Scenario: Multi-Agent Research System. The report subagent follows the rule 'format all content as bullet points'. Readers complain: quarterly revenue figures of five companies are spread over 20 bullets and are hard to compare, a sequence of news events has lost its order and causes, and only the list of technical findings reads well. Which change is the most effective?"
+        answers:
+          - { value: "Change the rule to 'format all content as tables', because a table can hold numbers, events and findings alike", correct: false }
+          - { value: "Render each content type in its own form: financial data as tables, news as prose, technical findings as lists", correct: true }
+          - { value: "Return the report as one JSON document, and leave every decision about the layout to the reader's own tools", correct: false }
+          - { value: "Keep the bullet points, and add a summary paragraph at the top of each section that repeats its main numbers", correct: false }
+        explanation: >-
+          Different content has different natural forms: figures that are compared across companies and
+          quarters need a table, a chain of events needs prose that keeps order and cause, and discrete
+          technical findings fit a structured list. One uniform format, bullets or tables, always fits one type
+          and harms the others; raw JSON moves the work to the reader; a summary on top of the bullets adds
+          text and leaves the figures as hard to compare as before.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices"
+
+      - id: "D5T6-09"
+        type: "single"
+        question: "Scenario: Multi-Agent Research System. A finding passes four stages: search subagent, coordinator, synthesis subagent, report subagent. Each stage rewrites the text it received. An audit compares reports with the sources: 'roughly one in five' in a source became '25%' in a report, and several quoted excerpts no longer match the source text. Which change is the most effective?"
+        answers:
+          - { value: "Give every stage a higher output limit, so that no stage has to shorten the findings that it passes on", correct: false }
+          - { value: "Have the synthesis subagent read its own text again and confirm that the numbers and excerpts are right", correct: false }
+          - { value: "Tell every stage in its prompt to copy numbers and quoted excerpts with great care and without changes", correct: false }
+          - { value: "Have subagents store findings with verbatim excerpts in an external store, and pass on references to these records", correct: true }
+        explanation: >-
+          Each rewrite is a chance to drift. When subagents persist their finding records (claim, source,
+          verbatim excerpt) in an external store and hand on lightweight references, later stages read the
+          original record and not a copy of a copy, which prevents information loss during multi-stage
+          processing. A higher output limit still lets each stage rephrase; a self-check without access to the
+          original has nothing to compare with; a prompt for care lowers the error rate but gives no guarantee
+          over four hops.
+        documentation: "https://www.anthropic.com/research/multi-agent-research-system"
+
+      - id: "D5T6-10"
+        type: "multiple"
+        question: "Scenario: Multi-Agent Research System. The subagents return each finding as a structured record with claim, source, excerpt and date. The reports still lose provenance and overstate certainty, so the team writes rules for the prompt of the synthesis subagent. Which rules belong in that prompt? (choose 3)"
+        answers:
+          - { value: "Keep the source and excerpt of every claim, and give a combined claim the sources of all its findings", correct: true }
+          - { value: "When two credible sources give different values for one period, report the value that was published last", correct: false }
+          - { value: "When credible sources disagree on a value, report both values with their sources and mark the conflict", correct: true }
+          - { value: "Move all sources to one list at the end of the report, so that the text of the findings stays easy to read", correct: false }
+          - { value: "Keep what each source says about its own method and certainty, such as 'preliminary' or the sample size", correct: true }
+        explanation: >-
+          The three correct rules carry provenance and uncertainty through synthesis: the claim-source mapping
+          is preserved and merged when findings are combined, a conflict between credible sources is annotated
+          with attribution, and the characterization that a source gives of its own result stays intact. A rule
+          to keep only the value that was published last is an arbitrary choice that hides one measurement from
+          the reader. A source list at the end is a bibliography: it breaks the link between a single statement
+          and the source that supports it.
+        documentation: "https://www.anthropic.com/research/multi-agent-research-system"

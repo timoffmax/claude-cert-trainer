@@ -1,0 +1,39 @@
+categories:
+  - name: "Routing - Configuration"
+    questions:
+      - id: "ROUT-01"
+        type: "single"
+        question: "Which class is the route attribute?"
+        answers:
+          - value: "Symfony\\Component\\Routing\\Attribute\\Route"
+            correct: true
+          - value: "Symfony\\Component\\Routing\\Annotation\\Route"
+            correct: false
+        explanation: >-
+          The attribute is `#[Route]` in the Attribute namespace.
+
+          The <b>Annotation</b> alias is gone.
+        documentation: "https://symfony.com/doc/8.0/routing.html#creating-routes-as-attributes"
+      - id: "ROUT-02"
+        out_of_scope: true
+        question: "Which tag renders an ESI fragment?"
+        answers:
+          - { value: "render_esi", correct: true }
+          - { value: "esi_render", correct: false }
+        explanation: "Out of scope."
+        documentation: "https://symfony.com/doc/8.0/http_cache/esi.html"
+  - name: "Routing - Matching"
+    questions:
+      - id: "ROUT-03"
+        type: "true-false"
+        question: "The first matching route wins."
+        answers:
+          - { value: "True", correct: true }
+          - { value: "False", correct: false }
+        explanation: "Routes match in order."
+        documentation: "https://symfony.com/doc/8.0/routing.html"
+      - id: "ROUT-04"
+        question: "A question that the bank forgot to mark?"
+        answers:
+          - { value: "One", correct: false }
+          - { value: "Two", correct: false }

@@ -1,0 +1,9 @@
+{#- A question text: prose blocks with inline code, and code blocks that scroll sideways instead of wrapping (the
+    keyboard scrolls a focused block). -#}
+{%- for block in blocks -%}
+    {%- if block.isCode -%}
+        <pre class="code-block" tabindex="0" role="region" aria-label="Code, scrolls sideways"><code>{{ block.text }}</code></pre>
+    {%- else -%}
+        <p class="question-prose">{% include 'quiz/_inline.html.twig' with {segments: block.segments} only %}</p>
+    {%- endif -%}
+{%- endfor -%}

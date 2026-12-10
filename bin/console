@@ -1,0 +1,39 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+use App\Kernel;
+use Symfony\Bundle\FrameworkBundle\Console\Application;
+
+$projectDir = dirname(__DIR__);
+
+if (false === is_dir("{$projectDir}/vendor")) {
+    throw new LogicException('Dependencies are missing. Try running "composer install".');
+}
+
+$runtimeFile = "{$projectDir}/vendor/autoload_runtime.php";
+
+if (false === is_file($runtimeFile)) {
+    throw new LogicException('Symfony Runtime is missing. Try running "composer require symfony/runtime".');
+}
+
+// Symfony Runtime sets umask 0 in debug mode, so dev folders such as var/cache would be world-writable; the app
+// restores the caller's umask.
+$umask = umask();
+
+require_once $runtimeFile;
+
+return static function (array $context) use ($umask): Application {
+    umask($umask);
+    $environment = $context['APP_ENV'];
+
+    if (false === is_string($environment)) {
+        throw new LogicException('APP_ENV must be a string.');
+    }
+
+    $kernel = new Kernel($environment, (bool)$context['APP_DEBUG']);
+    $result = new Application($kernel);
+
+    return $result;
+};

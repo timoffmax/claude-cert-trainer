@@ -1,0 +1,7 @@
+# yaml-language-server: $schema=../schema.json
+# AssetMapper serves assets/ (the Tailwind CSS and the scripts) under /assets/ with a content hash in each name. Dev
+# serves them on the fly; bin/deploy compiles them into public/assets (with manifest.json) for production. No import
+# map: its importmap() function prints an inline script, which the CSP refuses.
+asset_mapper:
+    paths:
+        - assets/

@@ -1,0 +1,2 @@
+{#- Correct of scored, with the share; nothing scored yet shows a dash. -#}
+{% if attempt.percent is null %}–{% else %}{{ attempt.correctCount }}/{{ attempt.scoredCount }} ({{ attempt.percent }}%){% endif %}

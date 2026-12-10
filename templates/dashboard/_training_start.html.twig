@@ -1,0 +1,9 @@
+{#- Starts a short training run over every domain with a fixed setup: the form posts the setup fields the controller gives.
+    button_class: btn-primary by default, btn-secondary where another button is the main one. -#}
+<form class="training-start" method="post" action="{{ path('app_quiz_start') }}">
+    <input type="hidden" name="_token" value="{{ csrf_token('quiz-start') }}">
+    {% for name, value in fields %}
+        <input type="hidden" name="{{ name }}" value="{{ value }}">
+    {% endfor %}
+    <button type="submit" class="btn {{ button_class ?? 'btn-primary' }} w-full sm:w-auto">Start {{ length }} training questions</button>
+</form>

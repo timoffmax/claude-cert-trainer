@@ -1,0 +1,211 @@
+{% extends 'base.html.twig' %}
+{% import 'stats/_charts.html.twig' as charts %}
+
+{% block title %}Stats{% endblock %}
+
+{% block width %}max-w-5xl{% endblock %}
+
+{% block body %}
+    <h1>Stats</h1>
+
+    <p class="hint">
+        Only scored answers of finished or expired attempts count: an open or abandoned attempt, and a disputed,
+        excluded or stale-fix question, count nowhere. An unanswered exam question counts as wrong in the accuracy and the
+        exam scores, but not in the latest answers, the weak list or the review schedule. A new quiz finishes an
+        open training, drill or review run that has an answer, so that its answers count.
+    </p>
+
+    <p class="practise-hint hint">
+        Practise starts {{ practice_length }} training questions of the domain. Set up opens the quiz setup with the domain ticked.
+    </p>
+    {% if open_attempt and (not open_attempt.isExpiredAt(now)) %}
+        <p class="alert alert-notice start-warning">
+            A quiz is still open (started {{ open_attempt.startedAt|date('Y-m-d H:i') }} UTC). {% include 'quiz/_new_start_effect.html.twig' with {attempt: open_attempt, starter: 'a domain practice'} only %}
+        </p>
+    {% endif %}
+
+    {#- Without a scored answer, one empty state replaces the tables of dashes; the coverage still shows the pools. -#}
+    {% set has_scores = (report.overall.total > 0) %}
+    {% if not has_scores %}
+        <p class="placeholder">No scored answers yet. <a class="tap-link" href="{{ path('app_quiz_new') }}">Start a quiz</a> and finish it.</p>
+    {% else %}
+        <section class="card stats-topics">
+            <h2>Accuracy per domain</h2>
+            <p class="hint">Trend: the last {{ recent_days }} days against the {{ recent_days }} days before, in percentage points.</p>
+            <p class="readiness-hint hint">
+                Latest answer: only the newest scored answer of each question counts, so a repeated question counts
+                once. A retired question and an exam question that you did not answer do not count.
+                Readiness is an estimate against the {{ pass_mark }}% pass line: at risk below {{ at_risk_below }}%,
+                ready from {{ ready_from }}%, and no state below {{ min_questions }} questions.
+            </p>
+            {#- Phones: one flat row per domain (no card in the card), the bar on its own line. -#}
+            <table class="stats-table data-table stack-table flat-stack">
+                <thead>
+                    <tr>
+                        <th scope="col">Domain</th>
+                        <th scope="col">All time</th>
+                        <th scope="col"><span class="visually-hidden">All time bar</span></th>
+                        <th scope="col">Latest answer</th>
+                        <th scope="col">Readiness</th>
+                        <th scope="col">Last {{ recent_days }} days</th>
+                        <th scope="col">Trend</th>
+                        <th scope="col"><span class="visually-hidden">Action</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in report.topics %}
+                        <tr class="topic-row topic-{{ row.topic.value }} max-sm:grid max-sm:grid-cols-[max-content_minmax(0,1fr)] max-sm:items-center max-sm:gap-x-3 max-sm:gap-y-0.5">
+                            <th scope="row" class="max-sm:col-span-2">{{ row.topic.label }}</th>
+                            <td class="all-time whitespace-nowrap" data-label="All time">{{ charts.accuracy(row.allTime) }}</td>
+                            <td class="w-40 max-sm:w-auto">{{ charts.bar(row.allTime.percent, pass_mark) }}</td>
+                            <td class="latest whitespace-nowrap max-sm:col-span-2" data-label="Latest answer">{{ charts.accuracy(row.readiness.latest) }}</td>
+                            <td class="readiness whitespace-nowrap max-sm:col-span-2" data-label="Readiness">{% include 'stats/_readiness.html.twig' with {state: row.readiness.state} only %}</td>
+                            <td class="recent whitespace-nowrap max-sm:col-span-2" data-label="Last {{ recent_days }} days">{{ charts.accuracy(row.recent) }}</td>
+                            <td class="trend whitespace-nowrap max-sm:col-span-2" data-label="Trend">{% if row.trend is null %}–{% elseif row.trend > 0 %}+{{ row.trend }}{% else %}{{ row.trend }}{% endif %}</td>
+                            <td class="topic-action max-sm:col-span-2 max-sm:pt-1">{% include 'stats/_practise.html.twig' with {topic: row.topic} only %}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </section>
+
+        <section class="card stats-weeks">
+            <h2>Domain by week</h2>
+            <p class="hint">ISO weeks in {{ timezone }}, the last {{ report.weeks|length }} weeks. Green: at or above the {{ pass_mark }}% line. The table scrolls sideways; the domain column stays in view.</p>
+            <div class="grid-wrap overflow-x-auto rounded-xl border border-line" tabindex="0" role="region" aria-label="Domain by week, scrolls sideways">
+                <table class="week-grid w-full border-collapse text-sm tabular-nums">
+                    <thead>
+                        <tr>
+                            <th scope="col" class="sticky left-0 z-10 border border-line bg-surface px-2 py-1.5 text-left">Domain</th>
+                            {% for week in report.weeks %}
+                                <th scope="col" class="min-w-10 border border-line px-2 py-1.5 text-center whitespace-nowrap" title="{{ week }}">{{ week|split('-')|last }}</th>
+                            {% endfor %}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in report.topics %}
+                            <tr>
+                                <th scope="row" class="sticky left-0 z-10 max-w-36 border border-line bg-surface px-2 py-1.5 text-left font-medium sm:max-w-none sm:whitespace-nowrap">{{ row.topic.label }}</th>
+                                {% for week in report.weeks %}
+                                    {% set cell = row.weekCells[week] ?? null %}
+                                    {% if cell is null %}
+                                        <td class="week-cell is-empty border border-line px-2 py-1.5 text-center">·</td>
+                                    {% else %}
+                                        <td class="week-cell {{ cell.percent >= pass_mark ? 'is-passing' : 'is-failing' }} border border-line px-2 py-1.5 text-center" data-week="{{ week }}" title="{{ week }}: {{ cell.correct }}/{{ cell.total }}">{{ cell.percent }}</td>
+                                    {% endif %}
+                                {% endfor %}
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    {% endif %}
+
+    {% if has_scores or (report.examScores is not empty) %}
+        <section class="card stats-exams">
+            <h2>Timed exams</h2>
+            <p class="hint">The line is {{ pass_mark }}% of right answers: an estimate of the pass mark. The real exam passes at {{ pass_score }} of {{ score_scale }} on a scaled score and publishes no percent.</p>
+            {% if report.examScores is empty %}
+                <p class="placeholder mb-0">No closed timed exam yet.</p>
+            {% else %}
+                {{ charts.columns(report.examScores|map(score => score.accuracy.percent), pass_mark) }}
+                <table class="stats-table data-table mt-4">
+                    <thead>
+                        <tr>
+                            <th scope="col">Ended (UTC)</th>
+                            <th scope="col">Score</th>
+                            <th scope="col" class="max-sm:hidden"><span class="visually-hidden">Score bar</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for score in report.examScores %}
+                            <tr class="exam-score">
+                                <td class="date"><a href="{{ path('app_attempt_show', {id: score.attemptId}) }}">{{ score.finishedAt|date('Y-m-d H:i', 'UTC') }}</a></td>
+                                <td class="whitespace-nowrap">{{ charts.accuracy(score.accuracy) }}</td>
+                                <td class="w-40 max-sm:hidden">{{ charts.bar(score.accuracy.percent, pass_mark) }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            {% endif %}
+        </section>
+    {% endif %}
+
+    {% if has_scores %}
+        <section class="card stats-banks">
+            <h2>Per task statement</h2>
+            {% if report.banks is empty %}
+                <p class="placeholder mb-0">No scored answers yet.</p>
+            {% else %}
+                <p class="hint">Open a bank to see its task statements (the categories of its questions).</p>
+                {#- One disclosure per bank: its summary holds the bank's score, its task statements open on demand. -#}
+                {% for bank in report.banks %}
+                    <details class="bank-details border-b border-line last:border-b-0">
+                        <summary class="bank-row grid min-h-11 grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 py-2 tabular-nums sm:grid-cols-[1fr_auto_10rem]">
+                            <span class="bank-name font-semibold"><span class="bank-caret" aria-hidden="true">▾</span>{{ bank.label }}</span>
+                            <span class="bank-accuracy whitespace-nowrap">{{ charts.accuracy(bank.accuracy) }}</span>
+                            <span class="col-span-2 sm:col-span-1">{{ charts.bar(bank.accuracy.percent, pass_mark) }}</span>
+                        </summary>
+                        {% if bank.children is not empty %}
+                            <table class="stats-table data-table mb-2 text-sm">
+                                <tbody>
+                                    {% for category in bank.children %}
+                                        <tr class="category-row">
+                                            <td class="category-name pl-6 text-muted">{{ category.label }}</td>
+                                            <td class="whitespace-nowrap">{{ charts.accuracy(category.accuracy) }}</td>
+                                            <td class="w-40 max-sm:hidden">{{ charts.bar(category.accuracy.percent, pass_mark) }}</td>
+                                        </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        {% endif %}
+                    </details>
+                {% endfor %}
+            {% endif %}
+        </section>
+    {% endif %}
+
+    <div class="grid gap-4 lg:grid-cols-2 lg:items-start">
+        {% if has_scores %}
+            <section class="card stats-kinds lg:mb-0">
+                <h2>Single vs multiple answers</h2>
+                <p class="hint">By the correct answers each item was graded against, so an admin's override counts.</p>
+                {% if report.answerKinds is empty %}
+                    <p class="placeholder mb-0">No scored answers yet.</p>
+                {% else %}
+                    <table class="stats-table data-table">
+                        <tbody>
+                            {% for kind in report.answerKinds %}
+                                <tr class="kind-row">
+                                    <th scope="row">{{ kind.label }}</th>
+                                    <td class="whitespace-nowrap">{{ charts.accuracy(kind.accuracy) }}</td>
+                                    <td class="w-32 sm:w-40">{{ charts.bar(kind.accuracy.percent, pass_mark) }}</td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                {% endif %}
+            </section>
+        {% endif %}
+
+        <section class="card stats-coverage lg:mb-0 {{ has_scores ? '' : 'lg:col-span-2' }}">
+            <h2>Coverage per domain</h2>
+            <p class="hint">Live questions that can count (no disputed or excluded fix) with at least one scored answer.</p>
+            <table class="stats-table data-table">
+                <tbody>
+                    {% for row in report.topics %}
+                        <tr class="coverage-row coverage-{{ row.topic.value }} max-sm:flex max-sm:flex-wrap max-sm:items-baseline">
+                            <th scope="row" class="max-sm:flex-1 max-sm:border-b-0">{{ row.topic.label }}</th>
+                            <td class="coverage whitespace-nowrap max-sm:border-b-0">{{ row.seenCount }}/{{ row.poolCount }}{% if row.coveragePercent is not null %} ({{ row.coveragePercent }}%){% endif %}</td>
+                            <td class="w-24 max-sm:hidden">{{ charts.bar(row.coveragePercent) }}</td>
+                            <td class="topic-action max-sm:basis-full">{% include 'stats/_practise.html.twig' with {topic: row.topic} only %}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </section>
+    </div>
+
+    <p class="link-line mt-6"><a class="btn btn-secondary w-full sm:w-auto" href="{{ path('app_weak') }}">Weak questions and drill</a></p>
+{% endblock %}

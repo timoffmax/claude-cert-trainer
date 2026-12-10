@@ -1,0 +1,54 @@
+{#- The question's answer check ("AI-checked"), under the explanation: the trust bar with its text, a warning when the -#}
+{#- bank's marked answer looks wrong, the short explanation and the evidence links. An outdated check shows only its note. -#}
+{#- Every text goes through autoescape; the bar is an SVG with role="meter" (the CSP allows no style attribute). A div, -#}
+{#- not a section: a closed attempt shows one check per item, and a named region each would clutter the landmarks. -#}
+{% if check %}
+    {% if check.isStale %}
+        <div class="answer-check is-stale">
+            <p class="answer-check-stale">
+                <strong>AI-checked:</strong> outdated. The check of {{ check.checked }} is about an earlier version of this
+                question, so it is not shown.
+            </p>
+        </div>
+    {% else %}
+        {% set marked = check.hasSeveralMarked ? 'marked answers are' : 'marked answer is' %}
+        <div class="answer-check trust-{{ check.band.value }}">
+            <p class="answer-check-score">
+                <span><strong>AI-checked:</strong> {{ check.trust }}% sure the {{ marked }} right</span>
+                <span class="trust-band">{{ check.band.label }}</span>
+            </p>
+            <svg class="trust-meter" viewBox="0 0 100 8" preserveAspectRatio="none" focusable="false" role="meter" aria-label="AI-checked trust" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ check.trust }}" aria-valuetext="{{ check.trust }}% sure ({{ check.band.label|lower }})">
+                <rect class="trust-track" x="0" y="0" width="100" height="8"></rect>
+                <rect class="trust-fill" x="0" y="0" width="{{ check.trust }}" height="8"></rect>
+            </svg>
+            {% if check.wrong %}
+                <p class="answer-check-warning">
+                    <span aria-hidden="true">⚠ </span><strong>The bank's marked answer looks wrong.</strong>
+                    {% if check.suggestedLetters %}
+                        Suggested {{ check.suggestedLetters|length > 1 ? 'answers' : 'answer' }}: <strong class="suggested-letters">{{ check.suggestedLetters|join(', ') }}</strong>.
+                    {% elseif check.hasUnshownSuggestions %}
+                        A suggested answer is not on this page, so no letters are shown.
+                    {% else %}
+                        The check found no clear right answer.
+                    {% endif %}
+                </p>
+            {% elseif check.unsure %}
+                <p class="answer-check-unsure">The check could not decide whether the {{ marked }} right.</p>
+            {% endif %}
+            {% if check.isAboutBankAnswers %}
+                <p class="hint answer-check-fix">This check is about the bank's original answer, not your fix.</p>
+            {% endif %}
+            {% for paragraph in check.explanation %}
+                <p>{% include 'quiz/_inline.html.twig' with {segments: paragraph} only %}</p>
+            {% endfor %}
+            {% if check.evidence %}
+                <ul class="answer-check-evidence">
+                    {% for link in check.evidence %}
+                        <li><a class="evidence-link" href="{{ link.url }}" rel="noopener noreferrer" target="_blank"><span class="evidence-kind">{{ link.kind }}</span> <span class="evidence-label">{{ link.label }}</span></a></li>
+                    {% endfor %}
+                </ul>
+            {% endif %}
+            <p class="hint answer-check-date">Checked {{ check.checked }}. An automatic check of the marked answer against the docs: it can be wrong too.</p>
+        </div>
+    {% endif %}
+{% endif %}

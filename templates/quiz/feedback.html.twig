@@ -1,0 +1,25 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Question {{ item.position }}: {{ item.verdict.label }}{% endblock %}
+
+{% block body %}
+    <p class="quiz-progress mt-0 text-sm text-muted">
+        {{ attempt.mode.label }} · Question {{ item.position }} of {{ attempt.length }}
+    </p>
+
+    {% include 'quiz/_item.html.twig' with {item: item} only %}
+
+    <div class="actions sticky bottom-0 z-20 -mx-4 border-t border-line bg-surface px-4 py-3 sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:px-0">
+        {% if is_last %}
+            <form method="post" action="{{ path('app_quiz_finish') }}">
+                <input type="hidden" name="_token" value="{{ csrf_token('quiz-finish') }}">
+                <input type="hidden" name="active_attempt_id" value="{{ attempt.id }}">
+                <button type="submit" class="btn btn-primary w-full sm:w-auto">Finish and see the result</button>
+            </form>
+        {% else %}
+            <a class="btn btn-primary w-full sm:w-auto" href="{{ path('app_quiz_question', {position: next_position}) }}">Next question</a>
+        {% endif %}
+    </div>
+
+    {% include 'quiz/_controls.html.twig' with {show_finish: not is_last, attempt_id: attempt.id} only %}
+{% endblock %}

@@ -1,0 +1,67 @@
+#!/bin/sh
+# Print the next release tag for HEAD: v1.0.0 when no vX.Y.Z tag is reachable, else the latest one with its patch
+# raised, or its minor or major raised when a commit message since it has a line that is only [minor] or [major].
+# Prints nothing when a plain vX.Y.Z tag already holds HEAD (a re-run, or a newer release that includes HEAD).
+# Stops with an error when the next tag would have a part of more than 9 digits.
+set -eu
+
+TAG_REGEX='^v(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$'
+FIRST_TAG='v1.0.0'
+MAJOR_LINE='[major]'
+MINOR_LINE='[minor]'
+BUMP_PATCH='patch'
+BUMP_MINOR='minor'
+BUMP_MAJOR='major'
+
+# Keeps only the plain vX.Y.Z tags (no leading zeros, at most 9 digits a part) of a tag list, sorted by version.
+version_tags() {
+  printf '%s\n' "$1" | grep -E "$TAG_REGEX" | sort -V || true
+}
+
+# Tells whether a commit message since the latest tag has a line that is only the given mark (any letter case).
+has_mark_line() {
+  printf '%s\n' "$1" | grep -qixF "$2"
+}
+
+holding_tags="$(git tag --contains HEAD)"
+reachable_tags="$(git tag --merged HEAD)"
+holding_versions="$(version_tags "$holding_tags")"
+last_tag="$(version_tags "$reachable_tags" | tail -n 1)"
+next_tag=""
+
+if [ -z "$holding_versions" ] && [ -z "$last_tag" ]; then
+  next_tag="$FIRST_TAG"
+fi
+
+if [ -z "$holding_versions" ] && [ -n "$last_tag" ]; then
+  version="${last_tag#v}"
+  major="${version%%.*}"
+  rest="${version#*.}"
+  minor="${rest%%.*}"
+  patch="${rest#*.}"
+  messages="$(git log --format=%B "$last_tag..HEAD")"
+  bump="$BUMP_PATCH"
+
+  if has_mark_line "$messages" "$MINOR_LINE"; then
+    bump="$BUMP_MINOR"
+  fi
+
+  if has_mark_line "$messages" "$MAJOR_LINE"; then
+    bump="$BUMP_MAJOR"
+  fi
+
+  case "$bump" in
+    "$BUMP_MAJOR") next_tag="v$((major + 1)).0.0" ;;
+    "$BUMP_MINOR") next_tag="v$major.$((minor + 1)).0" ;;
+    "$BUMP_PATCH") next_tag="v$major.$minor.$((patch + 1))" ;;
+  esac
+fi
+
+next_match="$(printf '%s\n' "$next_tag" | grep -E "$TAG_REGEX" || true)"
+
+if [ -n "$next_tag" ] && [ -z "$next_match" ]; then
+  echo "next-version: $next_tag has a part of more than 9 digits; tag the next version by hand" >&2
+  exit 1
+fi
+
+printf '%s' "$next_tag"

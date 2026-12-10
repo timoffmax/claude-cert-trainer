@@ -1,0 +1,10 @@
+#!/bin/sh
+# Run the project's PHP: the pinned FrankenPHP static build (tools/fetch-frankenphp), the same binary as in production.
+FRANKENPHP="$(dirname "$0")/frankenphp"
+
+if [ ! -x "$FRANKENPHP" ]; then
+  printf 'tools/php: %s is missing: run tools/fetch-frankenphp\n' "$FRANKENPHP" >&2
+  exit 1
+fi
+
+exec "$FRANKENPHP" php-cli "$@"

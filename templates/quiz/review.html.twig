@@ -1,0 +1,69 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Check before you finish{% endblock %}
+
+{#- The countdown script only shows the time and presses the finish button at zero; the server checks the deadline. -#}
+{% block javascripts %}
+    {% if seconds_left is not null %}<script src="{{ asset('js/timer.js') }}" defer></script>{% endif %}
+{% endblock %}
+
+{#- The step before the finish of an exam run. Reached by a GET: it writes nothing. The finish is the POST below. -#}
+{% block body %}
+    {% if seconds_left is not null %}
+        <div class="quiz-bar">
+            <p class="exam-timer" role="timer" data-seconds-left="{{ seconds_left }}">
+                <span class="exam-timer-label text-sm font-normal text-muted max-sm:sr-only">Time left</span>
+                <span class="exam-timer-value text-lg">{% include 'quiz/_time_left.html.twig' with {seconds: seconds_left} only %}</span>
+            </p>
+        </div>
+    {% endif %}
+
+    <h1>Check before you finish</h1>
+    <p class="text-muted">{{ attempt.mode.label }} · {{ attempt.length }} questions. Every answer is saved; nothing is graded yet.</p>
+    {% if seconds_left is not null %}
+        <p class="hint timer-hint mt-1">Ends {{ attempt.deadlineAt|date('H:i:s') }} UTC. At zero, this page finishes the exam.</p>
+    {% endif %}
+
+    <section class="exam-summary card" aria-labelledby="exam-summary-title">
+        <h2 id="exam-summary-title">Your answers</h2>
+        <ul class="summary-counts m-0 flex list-none flex-wrap gap-2 p-0">
+            <li class="count-chip"><strong class="count-answered">{{ summary.answeredCount }}</strong> answered</li>
+            <li class="count-chip"><strong class="count-unanswered">{{ summary.unansweredPositions|length }}</strong> not answered</li>
+            <li class="count-chip"><span class="text-warn-text" aria-hidden="true">⚑</span><strong class="count-flagged">{{ summary.flaggedPositions|length }}</strong> flagged</li>
+        </ul>
+
+        <h3 class="mt-4" id="summary-unanswered-title">Not answered</h3>
+        {% if summary.unansweredPositions is empty %}
+            <p class="summary-all-answered mb-0">Every question has an answer.</p>
+        {% else %}
+            <p class="hint mt-0">An unanswered question counts as wrong. Select a number to open the question.</p>
+            <nav class="summary-unanswered position-grid grid grid-cols-[repeat(auto-fill,minmax(2.75rem,1fr))] gap-1.5" aria-labelledby="summary-unanswered-title">
+                {% for position in summary.unansweredPositions %}
+                    <a class="grid-cell" href="{{ path('app_quiz_question', {position: position}) }}"><span class="visually-hidden">Question </span>{{ position }}</a>
+                {% endfor %}
+            </nav>
+        {% endif %}
+
+        <h3 class="mt-4" id="summary-flagged-title">Flagged</h3>
+        {% if summary.flaggedPositions is empty %}
+            <p class="summary-none-flagged mb-0">No question has a flag.</p>
+        {% else %}
+            <nav class="summary-flagged position-grid grid grid-cols-[repeat(auto-fill,minmax(2.75rem,1fr))] gap-1.5" aria-labelledby="summary-flagged-title">
+                {% for position in summary.flaggedPositions %}
+                    <a class="grid-cell is-flagged" href="{{ path('app_quiz_question', {position: position}) }}"><span class="visually-hidden">Question </span>{{ position }}<span class="cell-flag" aria-hidden="true">⚑</span></a>
+                {% endfor %}
+            </nav>
+        {% endif %}
+    </section>
+
+    <div class="finish-step flex flex-col gap-3 sm:flex-row sm:items-center">
+        <form class="finish-form" method="post" action="{{ path('app_quiz_finish') }}">
+            <input type="hidden" name="_token" value="{{ csrf_token('quiz-finish') }}">
+            <input type="hidden" name="active_attempt_id" value="{{ attempt.id }}">
+            <button type="submit" class="btn btn-primary w-full sm:w-auto" data-timer-finish>Finish and see the result</button>
+        </form>
+        <a class="back-to-questions btn btn-secondary" href="{{ path('app_quiz_question', {position: attempt.firstOpenPosition}) }}">Back to the questions</a>
+    </div>
+
+    {% include 'quiz/_controls.html.twig' with {show_finish: false, attempt_id: attempt.id} only %}
+{% endblock %}

@@ -1,0 +1,21 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Time is up{% endblock %}
+
+{#- Reached by a GET after the deadline: it writes nothing. Saving the result is the POST below. -#}
+{% block body %}
+    <section class="card border-error-text">
+        <h1 class="text-error-text">Time is up</h1>
+
+        <p>
+            The timed exam ended at {{ attempt.deadlineAt|date('Y-m-d H:i:s') }} UTC.
+            Only the answers saved before the deadline count; unanswered questions count as wrong.
+        </p>
+
+        <form method="post" action="{{ path('app_quiz_save_expired') }}">
+            <input type="hidden" name="_token" value="{{ csrf_token('quiz-save-expired') }}">
+            <input type="hidden" name="active_attempt_id" value="{{ attempt.id }}">
+            <button type="submit" class="btn btn-primary w-full sm:w-auto">Save expired result</button>
+        </form>
+    </section>
+{% endblock %}

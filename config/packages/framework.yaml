@@ -1,0 +1,23 @@
+# yaml-language-server: $schema=../schema.json
+# see https://symfony.com/doc/current/reference/configuration/framework.html
+framework:
+    secret: '%env(APP_SECRET)%'
+    trusted_hosts: '%env(TRUSTED_HOSTS)%'
+
+    # The session starts only when the app reads or writes it. Files live in "%kernel.share_dir%/sessions".
+    session:
+        name: claude_cert_trainer_session
+        isolate_attributes: true
+        handler_id: session.handler.native_file
+        save_path: '%kernel.share_dir%/sessions'
+        cookie_httponly: true
+        cookie_samesite: strict
+        cookie_secure: auto
+
+when@test:
+    framework:
+        test: true
+
+when@prod:
+    framework:
+        secret: '%env(trim:file:APP_SECRET_FILE)%'

@@ -1,0 +1,78 @@
+#!/bin/sh
+# Download the pinned FrankenPHP release binary and check it against deploy/frankenphp.sha256sums (the sha256
+# digests that GitHub publishes for the release assets). Keeps a file that already has the right digest.
+#
+#   tools/fetch-frankenphp                          the binary for this computer, to tools/frankenphp
+#   tools/fetch-frankenphp ASSET OUTPUT             one asset (for example frankenphp-linux-aarch64) to OUTPUT
+#   tools/fetch-frankenphp --asset                  print the asset name for this computer
+set -eu
+
+VERSION=v1.14.1
+BASE_URL="https://github.com/php/frankenphp/releases/download/$VERSION"
+TOOLS="$(cd "$(dirname "$0")" && pwd)"
+SUMS="$TOOLS/../deploy/frankenphp.sha256sums"
+
+die() {
+  printf 'fetch-frankenphp: %s\n' "$1" >&2
+  exit 1
+}
+
+local_asset() {
+  system="$(uname -s)"
+  machine="$(uname -m)"
+  asset=""
+
+  case "$system/$machine" in
+    Linux/x86_64 | Linux/amd64) asset=frankenphp-linux-x86_64 ;;
+    Linux/aarch64 | Linux/arm64) asset=frankenphp-linux-aarch64 ;;
+    Darwin/arm64) asset=frankenphp-mac-arm64 ;;
+  esac
+
+  if [ -z "$asset" ]; then
+    die "FrankenPHP $VERSION has no binary for $system/$machine: the pinned FrankenPHP (bin/deploy, PHP=tools/php) needs Linux x86_64 or aarch64, or macOS arm64; dev runs use the host PHP"
+  fi
+
+  printf '%s\n' "$asset"
+}
+
+expected_sum() {
+  # expected_sum ASSET: the pinned digest, or nothing.
+  awk -v asset="$1" '$2 == asset { print $1 }' "$SUMS"
+}
+
+fetch() {
+  # fetch ASSET OUTPUT
+  expected="$(expected_sum "$1")"
+
+  if [ -z "$expected" ]; then
+    die "$SUMS has no digest for $1"
+  fi
+
+  if [ -f "$2" ] && [ "$("$TOOLS/sha256" "$2")" = "$expected" ]; then
+    printf '%s is up to date (%s)\n' "$2" "$1" >&2
+    exit 0
+  fi
+
+  mkdir -p "$(dirname "$2")"
+  partial="$2.download"
+  rm -f "$partial"
+  printf 'download %s/%s\n' "$BASE_URL" "$1" >&2
+  curl -fL --proto '=https' --tlsv1.2 --retry 3 -o "$partial" "$BASE_URL/$1"
+  actual="$("$TOOLS/sha256" "$partial")"
+
+  if [ "$actual" != "$expected" ]; then
+    rm -f "$partial"
+    die "$1 has sha256 $actual, the pinned digest is $expected: deleted"
+  fi
+
+  chmod 755 "$partial"
+  mv -f "$partial" "$2"
+  printf 'wrote %s (%s, sha256 ok)\n' "$2" "$1" >&2
+}
+
+case "$#/${1:-}" in
+  0/) fetch "$(local_asset)" "$TOOLS/frankenphp" ;;
+  1/--asset) local_asset ;;
+  2/*) fetch "$1" "$2" ;;
+  *) sed -n '2,8p' "$0"; exit 2 ;;
+esac

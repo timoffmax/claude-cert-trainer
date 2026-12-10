@@ -1,0 +1,40 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Create an account{% endblock %}
+
+{% block width %}max-w-md{% endblock %}
+
+{% import '_form_macros.html.twig' as form %}
+
+{% block body %}
+    <div class="card mt-4 sm:mt-10">
+        <h1>Create an account</h1>
+        <p class="hint">Each account has its own quizzes, results and statistics. The questions and their fixes are shared.</p>
+
+        <form class="login-form register-form form-stack" method="post" action="{{ path('app_register_submit') }}">
+            <label for="username">User name</label>
+            <input type="text" id="username" name="username" value="{{ username }}" autocomplete="username" autocapitalize="none" spellcheck="false" minlength="{{ username_min_length }}" maxlength="{{ username_max_length }}" required autofocus{{ form.field_aria(errors, 'username', has_hint: errors.username is not defined) }}>
+            {{ form.field_error(errors, 'username') }}
+            {% if errors.username is not defined %}
+                <small class="field-hint" id="username-hint">{{ username_min_length }} to {{ username_max_length }} characters: letters a-z, digits, ".", "_" or "-". Upper case reads as lower case.</small>
+            {% endif %}
+
+            <label for="password">Password</label>
+            <input type="password" id="password" name="password" autocomplete="new-password" minlength="{{ password_min_length }}" required{{ form.field_aria(errors, 'password', has_hint: errors.password is not defined) }}>
+            {{ form.field_error(errors, 'password') }}
+            {% if errors.password is not defined %}
+                <small class="field-hint" id="password-hint">At least {{ password_min_length }} characters.</small>
+            {% endif %}
+
+            <label for="password_repeat">Password again</label>
+            <input type="password" id="password_repeat" name="password_repeat" autocomplete="new-password" required{{ form.field_aria(errors, 'password_repeat') }}>
+            {{ form.field_error(errors, 'password_repeat') }}
+
+            <input type="hidden" name="_token" value="{{ csrf_token(csrf_id) }}">
+
+            <button type="submit" class="btn btn-primary">Create the account</button>
+        </form>
+    </div>
+
+    <p class="link-line text-center"><a class="tap-link" href="{{ path('app_login') }}">I have an account: log in</a></p>
+{% endblock %}

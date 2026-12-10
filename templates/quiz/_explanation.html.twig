@@ -1,0 +1,15 @@
+{#- The bank's explanation: paragraphs of plain text and inline code segments, each printed through autoescape. -#}
+{#- With is_original (each caller picks its rule), the owner's override may differ from the bank's answers. -#}
+{% if paragraphs %}
+    <div class="explanation">
+        {% if is_original|default(false) %}
+            <h3 class="explanation-title">The bank's original explanation</h3>
+            <p class="hint explanation-original">It explains the bank's answers and may not match your correction.</p>
+        {% else %}
+            <h3 class="explanation-title">Explanation</h3>
+        {% endif %}
+        {% for paragraph in paragraphs %}
+            <p>{% include 'quiz/_inline.html.twig' with {segments: paragraph} only %}</p>
+        {% endfor %}
+    </div>
+{% endif %}

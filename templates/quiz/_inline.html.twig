@@ -1,0 +1,8 @@
+{#- A bank text as plain and inline code segments, each printed through autoescape; no space is added around them. -#}
+{%- for segment in segments -%}
+    {%- if segment.isCode -%}
+        <code>{{ segment.text }}</code>
+    {%- else -%}
+        {{- segment.text -}}
+    {%- endif -%}
+{%- endfor -%}

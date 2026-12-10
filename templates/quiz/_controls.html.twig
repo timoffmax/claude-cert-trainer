@@ -1,0 +1,17 @@
+{#- Finish (training only: an exam saves the open answer through its answer form, then finishes on the step before
+    the finish) and abandon.
+    attempt_id names the attempt the page shows; the controller refuses the post when the session holds another one. -#}
+<div class="quiz-controls mt-8 flex flex-col gap-3 border-t border-line pt-4 sm:flex-row">
+    {% if show_finish %}
+        <form method="post" action="{{ path('app_quiz_finish') }}">
+            <input type="hidden" name="_token" value="{{ csrf_token('quiz-finish') }}">
+            <input type="hidden" name="active_attempt_id" value="{{ attempt_id }}">
+            <button type="submit" class="btn btn-secondary w-full sm:w-auto">Finish now</button>
+        </form>
+    {% endif %}
+    <form method="post" action="{{ path('app_quiz_abandon') }}">
+        <input type="hidden" name="_token" value="{{ csrf_token('quiz-abandon') }}">
+        <input type="hidden" name="active_attempt_id" value="{{ attempt_id }}">
+        <button type="submit" class="btn btn-danger w-full sm:w-auto">Abandon</button>
+    </form>
+</div>

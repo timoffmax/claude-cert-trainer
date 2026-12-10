@@ -1,0 +1,33 @@
+[
+  {
+    "id": "routing-01",
+    "type": "true_false",
+    "stem": "Attribute routes need a YAML copy.",
+    "choices": ["True", "False"],
+    "correct": [1],
+    "explanation": "Attributes are enough.",
+    "documentationUrl": "https://symfony.com/doc/8.0/routing.html",
+    "difficulty": "easy"
+  },
+  {
+    "id": "routing-02",
+    "type": "multiple",
+    "stem": "What happens for /blog/abc?",
+    "code": "blog_show:\n    path: /blog/{id}\n    requirements:\n        id: '\\d+'\n",
+    "choices": ["The route does not match", "The id becomes 0", "Another route may match"],
+    "correct": [0, 2],
+    "explanation": "Requirements are part of the matching.",
+    "documentationUrl": "https://symfony.com/doc/8.0/routing.html#parameters-validation",
+    "difficulty": "medium"
+  },
+  {
+    "id": "routing-03",
+    "type": "single",
+    "stem": "A question with no correct choice?",
+    "choices": ["A", "B"],
+    "correct": [],
+    "explanation": "None.",
+    "documentationUrl": "https://symfony.com/doc/8.0/routing.html",
+    "difficulty": "easy"
+  }
+]

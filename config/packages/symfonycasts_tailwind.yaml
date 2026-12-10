@@ -1,0 +1,8 @@
+# yaml-language-server: $schema=../schema.json
+# Tailwind CSS v4 through the bundle, with the pinned standalone binary of tools/fetch-tailwind (v4.3.5, sha256
+# checked against deploy/tailwind.sha256sums). With "binary" set, the bundle never downloads a binary itself; run
+# tools/fetch-tailwind before tailwind:build (make css, bin/deploy and CI do). bin/deploy builds the CSS before the
+# sync, the server never runs the binary.
+symfonycasts_tailwind:
+    binary: '%kernel.project_dir%/tools/tailwindcss'
+    input_css: '%kernel.project_dir%/assets/styles/app.css'

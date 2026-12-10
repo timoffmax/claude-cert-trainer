@@ -1,0 +1,36 @@
+{#- One graded item: verdict banner, answers marked by colour, symbol and text, help, explanation, answer check, owner -#}
+{#- note, doc link. The header links to the question page, except in a view without a question id (an open exam). -#}
+{#- The id is the target of the jump grid of the attempt review. -#}
+<article class="item-review verdict-{{ item.verdict.value }}" id="item-{{ item.position }}">
+    <p class="verdict-banner">
+        {% if item.verdict.symbol %}<span class="verdict-symbol" aria-hidden="true">{{ item.verdict.symbol }}</span>{% endif %}
+        <strong class="verdict">{{ item.verdict.label }}</strong>
+        {% if not item.wasScored and item.verdict != constant('App\\Quiz\\Verdict::NotGraded') %}
+            <span class="not-scored text-sm text-warn-text">not scored{% if item.fixStatus %} ({{ item.fixStatus.value }}){% endif %}</span>
+        {% endif %}
+    </p>
+    <header class="item-head flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm">
+        <span class="item-position font-semibold">Question {{ item.position }}</span>
+        <span class="item-topic text-muted">{{ item.topic.label }}</span>
+        {% if item.isFlagged %}<span class="flag-mark text-warn-text"><span aria-hidden="true">⚑ </span>Flagged</span>{% endif %}
+        {% if item.questionId %}<a class="question-link tap-link ml-auto" href="{{ path('app_question_show', {id: item.questionId}) }}">Question page #{{ item.questionId }}</a>{% endif %}
+    </header>
+    <div class="question-text">{% include 'quiz/_text.html.twig' with {blocks: item.textBlocks} only %}</div>
+    <ul class="answers-review answers-graded m-0 list-none p-0">
+        {% for answer in item.answers %}
+            <li class="answer-mark mark-{{ answer.mark.value }}">
+                <span class="mark-symbol" aria-hidden="true">{{ answer.mark.symbol }}</span>
+                <span class="answer-letter">{{ answer.letter }}.</span>
+                <span class="answer-text">{% include 'quiz/_inline.html.twig' with {segments: answer.segments} only %}</span>
+                {% if answer.mark.label %}<span class="mark-label">{{ answer.mark.label }}</span>{% endif %}
+            </li>
+        {% endfor %}
+    </ul>
+    {% if item.help %}<p class="help wrap-anywhere text-muted">{{ item.help }}</p>{% endif %}
+    {% include 'quiz/_explanation.html.twig' with {paragraphs: item.explanation, is_original: item.isOriginalExplanation} only %}
+    {% include 'quiz/_answer_check.html.twig' with {check: item.check} only %}
+    {% if item.fixNote %}<p class="fix-note wrap-anywhere rounded-xl bg-overridden-bg px-4 py-3">Your note: {{ item.fixNote }}</p>{% endif %}
+    {% if item.docUrl %}
+        <p class="doc-link mb-0"><a class="tap-link" href="{{ item.docUrl }}" rel="noopener noreferrer" target="_blank">Read the docs</a></p>
+    {% endif %}
+</article>

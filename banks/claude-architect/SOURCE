@@ -1,0 +1,4 @@
+version 2026-12-10
+license GPL-3.0-or-later (see LICENSE and the root LICENSE)
+note Written for this trainer from the public exam guide of "Claude Certified Architect - Foundations" and the public Claude documentation. Anthropic did not review the questions.
+files *.yml (README.md has the format); this repository is the source, so there is no commit line

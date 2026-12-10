@@ -1,0 +1,75 @@
+#!/bin/sh
+# Keep claude-cert-trainer running (root cron: at boot and every 15 min, as uid 0). Changes nothing while the app is
+# switched off: the switch is the marker file $APP/enabled (install.sh --enable / --disable).
+#
+# - Some systems mount their data volume after systemd loaded its units, so the unit symlinks into that volume
+#   dangle at boot and nothing starts them. This reloads systemd once when a unit is not loaded, then starts each
+#   unit that is not active: claude-cert-trainer.service, then claude-cert-trainer-backup.timer.
+# - A system update can wipe /etc/systemd/system: a missing unit symlink is created again.
+# - A failed unit (for example after its start limit, 5 failed starts in an hour) is never started here: systemd
+#   would allow a start again after the hour, so a broken start would loop once an hour. It stays down and each
+#   run logs a line. Read the journal, fix it, then run "systemctl reset-failed claude-cert-trainer.service".
+#
+# Log: $APP/log/ensure.log (log/ is 0:0).
+set -u
+
+# APP_ROOT: two levels above this script (APP_ROOT/app/deploy/ensure-running).
+APP="${CLAUDE_CERT_TRAINER_APP:-$(cd "$(dirname "$0")/../.." && pwd)}"
+RUN_UNITS="claude-cert-trainer.service claude-cert-trainer-backup.timer"
+LINK_UNITS="claude-cert-trainer.service claude-cert-trainer-backup.service claude-cert-trainer-backup.timer"
+SYSTEMD_DIR="${CLAUDE_CERT_TRAINER_SYSTEMD_DIR:-/etc/systemd/system}"
+LOG="$APP/log/ensure.log"
+MARKER="$APP/enabled"
+reloaded=no
+
+note() {
+  printf '%s %s\n' "$(date '+%Y-%m-%dT%H:%M:%S')" "$1" >> "$LOG"
+}
+
+ensure_link() {
+  # ensure_link UNIT
+  if [ ! -e "$SYSTEMD_DIR/$1" ] && [ ! -L "$SYSTEMD_DIR/$1" ]; then
+    ln -s "$APP/app/deploy/$1" "$SYSTEMD_DIR/$1"
+    systemctl daemon-reload
+    reloaded=yes
+    note "linked $SYSTEMD_DIR/$1 again (it was missing)"
+  fi
+
+  state="$(systemctl show -p LoadState --value "$1" 2>/dev/null)"
+
+  if [ "$state" != "loaded" ] && [ "$reloaded" = "no" ]; then
+    systemctl daemon-reload
+    reloaded=yes
+    note "daemon-reload ($1 was $state)"
+  fi
+}
+
+ensure_started() {
+  # ensure_started UNIT
+  enabled="$(systemctl is-enabled "$1" 2>/dev/null)"
+  active="$(systemctl is-active "$1" 2>/dev/null)"
+
+  if [ "$enabled" != "enabled" ]; then
+    systemctl enable "$1" 2>/dev/null
+    note "enabled $1 again (was ${enabled:-unknown}; the marker $MARKER says it should run)"
+  fi
+
+  if [ "$active" = "failed" ]; then
+    note "left $1 down: it is failed (journalctl -u $1, fix it, then systemctl reset-failed $1)"
+  fi
+
+  if [ "$active" != "active" ] && [ "$active" != "activating" ] && [ "$active" != "failed" ]; then
+    systemctl start "$1"
+    note "started $1 (was $active, exit $?)"
+  fi
+}
+
+if [ -f "$MARKER" ]; then
+  for unit in $LINK_UNITS; do
+    ensure_link "$unit"
+  done
+
+  for unit in $RUN_UNITS; do
+    ensure_started "$unit"
+  done
+fi

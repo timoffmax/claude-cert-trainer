@@ -1,0 +1,128 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Question {{ question.id }}{% endblock %}
+
+{% block body %}
+    <p class="mt-0"><a class="tap-link -ml-1" href="{{ path('app_questions') }}"><span aria-hidden="true">← </span>Back to the questions</a></p>
+    <h1>Question {{ question.id }}</h1>
+
+    <section class="card">
+        <dl class="attempt-summary summary-list">
+            <dt>Bank</dt><dd>{{ question.bank.value }}</dd>
+            <dt>Category</dt><dd>{{ question.category }}</dd>
+            <dt>Domain</dt><dd>{{ question.examTopic.label }}</dd>
+            <dt>Relevance</dt><dd>{{ question.relevance.value }}</dd>
+            <dt>Stable key</dt><dd><code class="break-all">{{ question.stableKey }}</code></dd>
+            {% if question.retired %}
+                <dt>Retired</dt><dd>{{ question.retiredAt|date('Y-m-d H:i') }} UTC (the bank no longer holds it)</dd>
+            {% endif %}
+            <dt>Your past answers</dt><dd>{{ answered_count }}</dd>
+        </dl>
+    </section>
+
+    <section class="card">
+        <div class="question-text mt-0">{% include 'quiz/_text.html.twig' with {blocks: text_blocks} only %}</div>
+
+        <ul class="answers-review m-0 grid list-none gap-2 p-0">
+            {% for answer in question.answers %}
+                <li class="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border-2 px-3 py-2.5 whitespace-pre-wrap {{ answer.correct ? 'is-correct border-correct-line bg-correct-bg' : 'border-line' }}">
+                    <span class="answer-letter">{{ answer.label }}.</span>
+                    <span class="answer-text">{% include 'quiz/_inline.html.twig' with {segments: answer_segments[answer.key]} only %}</span>
+                    {% if answer.correct %}<span class="mark mark-correct max-sm:basis-full max-sm:pl-6 text-sm font-semibold text-correct-text"><span aria-hidden="true">✓ </span>bank: correct</span>{% endif %}
+                    {% if fix and fix.status == constant('App\\Enum\\FixStatus::Overridden') and answer.key in fix.correctKeys %}<span class="mark mark-fix max-sm:ml-6 rounded-md bg-overridden-bg px-1.5 text-sm font-semibold text-text"><span aria-hidden="true">★ </span>your fix: correct</span>{% endif %}
+                </li>
+            {% endfor %}
+        </ul>
+
+        {% if question.help %}<p class="help wrap-anywhere text-muted">{{ question.help }}</p>{% endif %}
+        {% include 'quiz/_explanation.html.twig' with {paragraphs: explanation, is_original: (fix is not null and fix.overridesAnswers)} only %}
+        {% include 'quiz/_answer_check.html.twig' with {check: check} only %}
+        {% if question.docUrl %}
+            <p class="doc-link mb-0"><a class="tap-link" href="{{ question.docUrl }}" rel="noopener noreferrer" target="_blank">Read the docs (bank link)</a></p>
+        {% endif %}
+    </section>
+
+    <section class="card fix-panel" id="fix">
+        <h2>Your fix</h2>
+
+        {% if fix %}
+            <p class="flex flex-wrap items-center gap-2">
+                <span class="fix-status fix-{{ fix.status.value }}">{{ fix.status.label }}</span>
+                <span class="text-sm text-muted">saved {{ fix.updatedAt|date('Y-m-d H:i') }} UTC.</span>
+            </p>
+            {% if fix.stale %}
+                <p class="alert alert-error stale-warning" role="alert">
+                    Needs review: the bank changed this question after you saved the fix. The bank's answers grade it, and
+                    it does not count, until you save the fix again or remove it.
+                </p>
+            {% endif %}
+            {% if question.retired %}
+                <p class="alert alert-error retired-warning" role="alert">
+                    Needs review: the bank no longer has this question. If the bank gave it a new id, that made a new
+                    question: find it and save the fix there again.
+                </p>
+            {% endif %}
+        {% else %}
+            <p class="placeholder">No fix: the bank's answers grade this question.</p>
+        {% endif %}
+
+        {% if is_granted(constant('App\\Entity\\User::ROLE_ADMIN')) %}
+        {% if is_prefilled %}
+            <p class="alert alert-notice prefill-notice" role="status">
+                The form started from the answer check's proposal. Nothing is saved yet: examine the status, the ticked
+                answers and the doc link, then select <strong>Save the fix</strong>.
+                <a class="tap-link" href="{{ path('app_question_show', {id: question.id}) }}">Discard the proposal</a>
+            </p>
+        {% elseif can_prefill %}
+            <p class="prefill mt-0"><a class="tap-link prefill-link -ml-1" href="{{ path('app_question_show', {id: question.id}|merge(prefill_query)) }}#fix">Prefill from the check</a></p>
+        {% endif %}
+        {% for error in errors %}
+            <p class="alert alert-error" role="alert">{{ error }}</p>
+        {% endfor %}
+
+        <form class="fix-form grid gap-5" method="post" action="{{ path('app_question_fix', {id: question.id}) }}">
+            <input type="hidden" name="_token" value="{{ csrf_token(csrf_fix) }}">
+            {% if is_prefilled %}
+                <input type="hidden" name="{{ prefill_field }}" value="{{ prefill_value }}">
+            {% endif %}
+
+            <fieldset>
+                <legend>What the fix does</legend>
+                <label class="choice">
+                    <input type="radio" name="status" value="{{ status_none }}"{% if values.status == status_none %} checked{% endif %}>
+                    No fix (the bank's answers grade it)
+                </label>
+                {% for status in statuses %}
+                    <label class="choice">
+                        <input type="radio" name="status" value="{{ status.value }}"{% if values.status == status.value %} checked{% endif %}>
+                        {{ status.label }}
+                    </label>
+                {% endfor %}
+                <p class="hint mb-0">Saving grades every past answer of this question again and updates the scores of those attempts.</p>
+            </fieldset>
+
+            <fieldset>
+                <legend>Correct answers (used only by an override)</legend>
+                {% for answer in question.answers %}
+                    <label class="choice items-start">
+                        <input class="mt-0.5" type="checkbox" name="correct_keys[]" value="{{ answer.key }}"{% if answer.key in values.correct_keys %} checked{% endif %}>
+                        <span class="min-w-0 flex-1 wrap-anywhere">{{ answer.label }}. {% include 'quiz/_inline.html.twig' with {segments: answer_segments[answer.key]} only %}</span>
+                    </label>
+                {% endfor %}
+            </fieldset>
+
+            <label class="field grid gap-1.5 font-medium">Note
+                <textarea class="font-normal" name="note" rows="3" maxlength="{{ note_max_length }}">{{ values.note }}</textarea>
+            </label>
+
+            <label class="field grid gap-1.5 font-medium">Doc link (http or https)
+                <input class="font-normal" type="url" name="doc_url" value="{{ values.doc_url }}" maxlength="{{ url_max_length }}" placeholder="https://platform.claude.com/docs/...">
+            </label>
+
+            <button type="submit" class="btn btn-primary w-full sm:w-auto sm:justify-self-start">Save the fix</button>
+        </form>
+        {% else %}
+            <p class="hint fix-admin-only mb-0">Only an admin can change a fix: a fix grades the answers of every user again.</p>
+        {% endif %}
+    </section>
+{% endblock %}

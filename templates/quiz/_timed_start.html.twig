@@ -1,0 +1,7 @@
+{#- Starts the timed exam: a fixed setup (the real exam's length and time, every domain by its weight), so the form posts only its mode.
+    button_class: btn-primary by default, btn-secondary where another button is the main one. -#}
+<form class="timed-start" method="post" action="{{ path('app_quiz_start') }}">
+    <input type="hidden" name="_token" value="{{ csrf_token('quiz-start') }}">
+    <input type="hidden" name="mode" value="timed_exam">
+    <button type="submit" class="btn {{ button_class ?? 'btn-primary' }} w-full sm:w-auto">Start the timed exam ({{ length }} questions, {{ minutes }} min)</button>
+</form>

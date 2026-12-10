@@ -1,0 +1,939 @@
+categories:
+  - name: "4.1 Explicit review criteria"
+    questions:
+      - id: "D4T1-01"
+        type: "single"
+        question: "Scenario: Claude Code for Continuous Integration. The review prompt contains the line 'Check that comments are accurate.' In the last 200 pull requests, 41% of the comment findings were about wording, tone or missing detail, and developers dismissed almost all of them. Which rewrite of the line is the most effective?"
+        answers:
+          - { value: "Check that comments are accurate, and be strict about what you decide to report to the developer", correct: false }
+          - { value: "Flag a comment only when the behavior that it claims contradicts what the code actually does", correct: true }
+          - { value: "Act as a senior engineer and use your best judgment about which comments deserve a finding", correct: false }
+          - { value: "Check that comments are accurate, complete, current and written in a clear and professional style", correct: false }
+        explanation: >-
+          An explicit criterion names the one condition that makes a comment worth a finding (claimed behavior
+          contradicts actual behavior), so wording and tone are out of scope by definition. "Be strict" is a general
+          instruction that names no condition, a role line leaves the decision to undefined judgment, and the longer
+          list of adjectives widens the scope and produces more wording findings.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices"
+
+      - id: "D4T1-02"
+        type: "single"
+        question: "Scenario: Claude Code for Continuous Integration. To cut noise, the team added 'Be conservative and only report high-confidence findings' to the review prompt. Two weeks later the share of dismissed findings moved from 38% to 36%, and the dismissed ones are still mostly naming and formatting remarks. What is the most likely reason that the change had almost no effect?"
+        answers:
+          - { value: "The instruction sits in the prompt body, and review rules only take effect from a system prompt", correct: false }
+          - { value: "The diff is too large for the context window, so the model cannot weigh its own findings", correct: false }
+          - { value: "The instruction does not say which categories of issue to report and which categories to skip", correct: true }
+          - { value: "The model needs a numeric threshold such as 90% before it can apply a confidence filter", correct: false }
+        explanation: >-
+          A general instruction such as "be conservative" gives the model no categorical rule, and the model is
+          already confident that a naming remark is a valid remark, so the same findings pass. Precision improves when
+          the prompt states which classes of finding to report and which to skip. The position of the instruction is
+          not the cause, nothing in the stem points to context size, and a numeric threshold is the same
+          confidence filter with a number on it.
+        documentation: "https://code.claude.com/docs/en/code-review-customize#choose-what-to-write-in-review-md"
+
+      - id: "D4T1-03"
+        type: "single"
+        question: "Scenario: Claude Code for Continuous Integration. The pipeline posts findings in four categories. Sampling shows that security findings are correct in 94% of cases, but 'naming consistency' findings are wrong in 70% of cases. Since the naming category was added, the share of security findings that developers act on fell from 81% to 34%, although their accuracy did not change and the average pull request gets only one comment more than before. What is the most likely root cause?"
+        answers:
+          - { value: "The security criteria became stale when the naming category was added to the same prompt", correct: false }
+          - { value: "The longer prompt left the model too little attention for the security part of the diff", correct: false }
+          - { value: "The developers now receive too many comments per pull request to read them all in time", correct: false }
+          - { value: "The noisy category made developers distrust the whole reviewer, the accurate categories included", correct: true }
+        explanation: >-
+          A category with a high false positive rate undermines confidence in every category: developers learn that
+          the reviewer is often wrong and stop reading, so accurate findings are ignored too. The stem says that the
+          security accuracy did not change, which rules out stale criteria and an attention problem. Volume is
+          ruled out too: one extra comment per pull request does not explain the drop, a category that is wrong
+          most of the time does.
+        documentation: "https://code.claude.com/docs/en/code-review-customize"
+
+      - id: "D4T1-04"
+        type: "single"
+        question: "Scenario: Claude Code for Continuous Integration. The review prompt says 'Report anything that might be a problem and rate your confidence from 1 to 10.' The pipeline posts findings rated 8 or higher. Style nits and remarks about patterns that the surrounding module uses everywhere still get a 9 or a 10 and are posted. Which change is the most effective?"
+        answers:
+          - { value: "Raise the posting threshold from 8 to 10 so that only the most certain findings reach the pull request", correct: false }
+          - { value: "Replace the rating with criteria: report bugs and security flaws, skip minor style and established local patterns", correct: true }
+          - { value: "Add a second model call that rates the confidence of each finding again and post the lower of the two", correct: false }
+          - { value: "Run the review three times per pull request and post only the findings that appear in every run", correct: false }
+        explanation: >-
+          The model is confident that a style remark is a style remark, so a confidence score cannot separate
+          valuable findings from noise; categorical criteria that say what to report and what to skip can. A higher
+          threshold and a second rating pass keep the same filter: nits rated 10 still pass, and true bugs rated 8
+          or 9 are dropped. Repeated runs remove unstable findings, but the nits here are stable and would survive.
+        documentation: "https://code.claude.com/docs/en/code-review-customize#example-review-md"
+
+      - id: "D4T1-05"
+        type: "single"
+        question: "Scenario: Claude Code for Continuous Integration. Of the five finding categories, 'possible performance issue' is dismissed in 72% of cases; the other four are below 10%. Developers have started to resolve all review threads without reading them. A better prompt for the performance category needs about two weeks of work with labeled examples. Which step should the team take first?"
+        answers:
+          - { value: "Turn the performance category off for now and turn it on again when the improved prompt is ready", correct: true }
+          - { value: "Keep all five categories on and ask developers to give each finding a thumbs up or thumbs down", correct: false }
+          - { value: "Make the review a required check so that developers cannot merge with unresolved review threads", correct: false }
+          - { value: "Add 'report performance issues only when you are sure' to the prompt until the new prompt is ready", correct: false }
+        explanation: >-
+          Disabling the one high false positive category stops the damage to trust in the four accurate categories at
+          once, and the category can return after its prompt is fixed. Feedback buttons collect data while the noise
+          continues, a required check forces attention on findings that are mostly wrong, and "only when you are sure"
+          is a vague confidence instruction that does not change which findings appear.
+        documentation: "https://code.claude.com/docs/en/code-review-customize#choose-what-to-write-in-review-md"
+
+      - id: "D4T1-06"
+        type: "single"
+        question: "Scenario: Claude Code for Continuous Integration. Each finding has a severity of critical, major or minor, and a critical finding blocks the merge. An audit found the same defect, an unchecked null return from a database lookup, labelled critical in one pull request and minor in another. The prompt lists the three severity names without further text. Which change gives the most consistent classification?"
+        answers:
+          - { value: "Tell the model to apply the same severity to similar defects across all pull requests it reviews", correct: false }
+          - { value: "Reduce the scale to two levels, blocking and non-blocking, so that fewer borderline cases exist", correct: false }
+          - { value: "Define each level with explicit criteria and add a concrete code example for every level", correct: true }
+          - { value: "Assign the severity in a script after the review from keywords found in the finding text", correct: false }
+        explanation: >-
+          Severity names alone leave the boundary to chance; criteria per level plus a concrete code example for each
+          level give the model the same reference in every run. Each review runs without memory of other pull
+          requests, so "be consistent across pull requests" has nothing to compare against. Two levels still need a
+          defined boundary, and keyword mapping classifies the wording of the finding, not the defect.
+        documentation: "https://code.claude.com/docs/en/code-review-customize#example-review-md"
+
+      - id: "D4T1-07"
+        type: "single"
+        question: "Scenario: Claude Code for Continuous Integration. The 'missing input validation' category has found three real production bugs this quarter, so the team wants to keep it. But 27% of its findings are wrong: the model states that a handler does not validate its input when a helper that the handler calls does the validation. The wrong findings come from guesses based on function names. Which change is the most effective?"
+        answers:
+          - { value: "Require that each behavior claim cites the file and line that shows it, and drop claims inferred from names", correct: true }
+          - { value: "Turn the category off until the false positive rate of its findings is below five percent", correct: false }
+          - { value: "Add the instruction that validation findings must be reported only with high confidence", correct: false }
+          - { value: "Lower the severity of all validation findings to minor so that wrong ones no longer block merges", correct: false }
+        explanation: >-
+          The errors have one cause, claims made without reading the called code, and an evidence rule (a file and
+          line citation for every behavior claim, no inference from naming) is an explicit criterion that removes
+          exactly those findings. Turning the category off also removes the real bugs that the team wants, and no
+          improved prompt is waiting. A confidence instruction does not change guesses that the model believes, and a
+          lower severity hides the real bugs together with the wrong findings.
+        documentation: "https://code.claude.com/docs/en/code-review-customize#choose-what-to-write-in-review-md"
+
+      - id: "D4T1-08"
+        type: "single"
+        question: "A team wants to reduce false positives in an automated review prompt. Which instruction is an explicit criterion and not a general instruction?"
+        answers:
+          - { value: "Report only the issues that you are at least 90% sure are real problems in this change", correct: false }
+          - { value: "Be conservative: when you are in doubt about an issue, prefer to say nothing about it", correct: false }
+          - { value: "Report a database query only when request input is concatenated into the query string", correct: true }
+          - { value: "Focus on the issues that matter most to the team and leave out the unimportant ones", correct: false }
+        explanation: >-
+          An explicit criterion states an observable condition in the code (request input concatenated into a query
+          string) that decides whether a finding is reported. The 90% rule and "be conservative" are confidence-based
+          filters, and "issues that matter most" leaves the definition of importance open. None of the three tells the
+          model which category of issue qualifies.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices"
+
+      - id: "D4T1-09"
+        type: "multiple"
+        question: "Scenario: Claude Code for Continuous Integration. A review job comments on generated files under `src/gen/` and repeats formatting errors that the linter step already reports. It also marks style suggestions as merge-blocking. Which changes to the review instructions address these problems? (choose 2)"
+        answers:
+          - { value: "List what not to report: generated paths and everything that the lint step already enforces", correct: true }
+          - { value: "State which classes of finding are blocking and that style or naming remarks are minor at most", correct: true }
+          - { value: "Tell the model to be conservative and to keep the number of comments per review reasonable", correct: false }
+          - { value: "Ask for a confidence score per finding and post only the findings above a fixed threshold", correct: false }
+          - { value: "Describe the reviewer as a meticulous expert who must not miss any problem in the change", correct: false }
+        explanation: >-
+          Both symptoms come from missing categorical rules. A skip list of paths and finding categories removes the
+          comments on generated files and on lint results, and a definition of which classes of finding are blocking
+          stops style remarks from blocking merges. "Be conservative" and a confidence threshold do not say what is
+          out of scope, and the "must not miss any problem" persona pushes the model to report more.
+        documentation: "https://code.claude.com/docs/en/code-review-customize#example-review-md"
+
+      - id: "D4T1-10"
+        type: "single"
+        question: "Scenario: Structured Data Extraction. After extraction, a second prompt decides which invoices go to manual review. It says 'Flag the invoice if anything looks suspicious.' The prompt flags 46% of the invoices, and reviewers find a real problem in one of nine. The real problems are of three kinds: line items do not add up to the total, a required field is absent in the source, or two dates conflict. Which change is the most effective?"
+        answers:
+          - { value: "Add the sentence that an invoice must be flagged only when it is really necessary to do so", correct: false }
+          - { value: "Ask for a suspicion score from 1 to 10 and send only invoices with a score of 9 or 10 to review", correct: false }
+          - { value: "Send a random 10% sample of the flagged invoices to manual review and accept the remaining 90%", correct: false }
+          - { value: "Replace the sentence with the three conditions and state that nothing else is a reason to flag", correct: true }
+        explanation: >-
+          "Anything suspicious" has no boundary, so the model flags freely; the three known conditions are explicit
+          criteria that the model can test on each invoice, and they cover the real problems. "Only when really
+          necessary" and a suspicion score keep the undefined notion of suspicious. Random sampling lowers the
+          workload but accepts every real problem that falls in the unsampled 90%.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices"
+
+  - name: "4.2 Few-shot prompting"
+    questions:
+      - id: "D4T2-01"
+        type: "single"
+        question: "Scenario: Claude Code for Continuous Integration. The review prompt has three paragraphs that describe how a finding must look. The posted comments still vary: some name a file without a line, some describe the issue without a severity, and many end with 'consider refactoring' in place of a fix. The team has already rewritten the paragraphs twice. Which change is the most effective next step?"
+        answers:
+          - { value: "Add a fourth paragraph that repeats the required parts of a finding in capital letters", correct: false }
+          - { value: "Add a few example findings that each show location, issue, severity and a suggested fix", correct: true }
+          - { value: "Shorten the instructions to one sentence so that the model has less text to misread", correct: false }
+          - { value: "Lower `max_tokens` so that the model has no room for vague sentences in a finding", correct: false }
+        explanation: >-
+          When detailed instructions alone give inconsistent results, a few examples of the exact output are the most
+          reliable way to fix format and level of detail, because the model copies the demonstrated structure. More or
+          louder instructions repeat what already failed twice, a one-sentence prompt removes the requirements, and a
+          lower `max_tokens` cuts findings off without making them complete.
+        documentation: "https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/increase-consistency"
+
+      - id: "D4T2-02"
+        type: "single"
+        question: "Scenario: Claude Code for Continuous Integration. A job reports functions that lack tests. It treats a function as covered when any test calls it, so a function whose error branch is never exercised is reported as covered. The prompt already says 'consider all branches', with little effect. Which change is the most effective?"
+        answers:
+          - { value: "Add examples that show a function with a happy-path test only, reported as a gap on its error branch", correct: true }
+          - { value: "Replace 'consider all branches' with 'consider all branches very carefully and completely'", correct: false }
+          - { value: "Report every function that has fewer than three tests as a coverage gap, whatever the tests do", correct: false }
+          - { value: "Ask the model to give a coverage percentage per file and fail the job when it is under 80%", correct: false }
+        explanation: >-
+          "Covered" is ambiguous here, and an example that shows the ambiguous case (called by a test, but one branch
+          untested) with the expected finding demonstrates the judgment that the instruction could not convey.
+          Stronger wording repeats an instruction that already failed. A fixed count of tests measures quantity, not
+          branches, and an estimated percentage is a number that the model cannot measure and that hides which branch
+          is untested.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices"
+
+      - id: "D4T2-03"
+        type: "single"
+        question: "Scenario: Claude Code for Continuous Integration. To teach the reviewer about injection flaws, the team added three examples. All three show a Python f-string that builds an SQL query. The reviewer now flags Python f-string queries reliably, but it missed a JavaScript template literal that builds a shell command from request input. What is the most likely cause?"
+        answers:
+          - { value: "Few-shot examples only ever match the exact cases that they show and cannot extend to new ones", correct: false }
+          - { value: "Three examples are too few; the model needs at least twenty before it can learn a category", correct: false }
+          - { value: "The examples are too similar, so the model learned the surface pattern and not the judgment", correct: true }
+          - { value: "The examples are placed after the instructions, where the model gives them too little weight", correct: false }
+        explanation: >-
+          Examples must be diverse: when all of them share one language and one sink, the model picks up that
+          unintended pattern. Varied examples (other languages, other sinks, with the reason for the finding) let it
+          generalize the judgment to cases that were not shown. Few-shot prompting does generalize when the examples
+          vary, a few well-chosen examples are enough, and the position is not what the evidence points to.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices"
+
+      - id: "D4T2-04"
+        type: "single"
+        question: "Scenario: Structured Data Extraction. The system extracts ingredient quantities from supplier recipes. Sources often use informal measurements such as 'a couple of handfuls' or 'roughly 2 lbs'. For these, the output contains exact invented values, for example 450 grams, that appear nowhere in the document. The prompt already says 'do not invent values'. Which change is the most effective?"
+        answers:
+          - { value: "Repeat 'do not invent values' at the start and at the end of the prompt, marked as critical", correct: false }
+          - { value: "Mark the quantity field as required so that the model reads the source text more carefully", correct: false }
+          - { value: "Run each document twice and keep the quantity only when both runs return the same number", correct: false }
+          - { value: "Add examples that show informal measurements and the correct output for each of them", correct: true }
+        explanation: >-
+          The model has no demonstrated way to handle an informal measurement, so it fills the gap; a few examples
+          that show such inputs with the expected output (the original wording kept, no exact number made up) give it
+          that way and reduce hallucination. Repeating a prohibition that already failed adds nothing. A required
+          field increases the pressure to produce a number, and two runs can agree on the same invented conversion.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices#use-examples-effectively"
+
+      - id: "D4T2-05"
+        type: "single"
+        question: "Scenario: Customer Support Resolution Agent. The agent has four tools. For messages such as 'I was charged twice and I want this sorted out', the agent sometimes calls `lookup_order` and sometimes calls `escalate_to_human` at once. Both tool descriptions are already detailed and accurate, and clear requests are routed correctly. Which addition to the system prompt is the most effective?"
+        answers:
+          - { value: "Twenty examples of clear requests, spread evenly over the four tools, with the chosen tool only", correct: false }
+          - { value: "Three examples of ambiguous requests, each with the chosen tool and why the alternative was not chosen", correct: true }
+          - { value: "A table of forty keywords, each mapped to the tool that the agent must call when the word occurs", correct: false }
+          - { value: "A sentence that tells the agent to think carefully about which tool fits before it calls one", correct: false }
+        explanation: >-
+          The errors are limited to ambiguous requests, so a few targeted examples of exactly those cases, with the
+          reasoning for choosing one action over a plausible alternative, teach the decision rule. Examples of clear
+          requests demonstrate what already works and show no reasoning. A keyword table breaks on wording it does not
+          list, and "think carefully" gives no criterion for the choice.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices"
+
+      - id: "D4T2-06"
+        type: "single"
+        question: "Scenario: Claude Code for Continuous Integration. The 'swallowed exception' category caught two real payment bugs last month. About one finding in five is wrong: the reviewer flags empty `catch` blocks in cleanup code, where ignoring a failed temp-file delete is intended and commented. New variants of such harmless cases appear every week. Which change is the most effective?"
+        answers:
+          - { value: "Add a rule that an empty `catch` block is reported only in files that belong to the payment module", correct: false }
+          - { value: "Maintain a list of every file and line where an empty `catch` block is known to be acceptable", correct: false }
+          - { value: "Add paired examples: an acceptable ignored error and a genuine swallowed error, with the reason for each", correct: true }
+          - { value: "Lower all findings of this category to the lowest severity, so that wrong ones cost developers less", correct: false }
+        explanation: >-
+          Contrasting examples that distinguish an acceptable pattern from a genuine issue, with the reason, let the
+          model apply the same judgment to new variants and keep the true findings. A rule that reports by file location
+          misses genuine swallowed errors elsewhere and still flags cleanup code inside the payment module. The
+          lowest severity hides the real payment bugs together with the wrong findings, and a list of known
+          locations cannot keep up with variants that appear every week.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices"
+
+      - id: "D4T2-07"
+        type: "single"
+        question: "Scenario: Structured Data Extraction. The system extracts the reference list from research papers. For papers with a numbered bibliography at the end, the `references` array is complete. For papers that cite sources inline in the text, as author and year in brackets, the array is empty in 64% of cases. Which change is the most effective first step?"
+        answers:
+          - { value: "Add examples of both structures, one with a bibliography and one with inline citations, and their outputs", correct: true }
+          - { value: "Build a classifier that detects the citation style and routes each paper to a style-specific pipeline", correct: false }
+          - { value: "Set `minItems` to 1 on the `references` array so that the model cannot return an empty list", correct: false }
+          - { value: "Split every paper into pages and extract references from each page in a separate request", correct: false }
+        explanation: >-
+          The model handles the structure it understands and returns nothing for the one it was never shown; examples
+          of correct extraction from each document structure show it that inline citations are references too. A
+          classifier with separate pipelines is far more work than the cheap prompt fix and is not a first step. A
+          minimum length forces invented entries for papers that have no references, and page splitting does not
+          teach the model what an inline citation is.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices"
+
+      - id: "D4T2-08"
+        type: "single"
+        question: "Scenario: Structured Data Extraction. The nullable field `methodology` comes back as null for 31% of the study reports. A manual check shows that most of these reports do describe their method, but inside the results narrative and not under a 'Methods' heading. About one report in ten has no method description at all, and for those null is the correct value. Which change is the most effective?"
+        answers:
+          - { value: "Make `methodology` a required non-null string so that the model must find a value in every report", correct: false }
+          - { value: "Send every report whose `methodology` is null through the same prompt again until a value appears", correct: false }
+          - { value: "Add the instruction 'search the whole document thoroughly before you return null for any field'", correct: false }
+          - { value: "Add examples that extract the method from embedded narrative text and one that correctly returns null", correct: true }
+        explanation: >-
+          The nulls come from one document format that the model does not recognize as a method description; examples
+          of correct extraction from that format fix the cause, and the null example keeps the correct behavior for
+          reports without a method. A required non-null field makes the model fabricate a method for one report in
+          ten. A retry with the same prompt repeats the same reading, and "search thoroughly" does not show what
+          embedded methodology looks like.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices"
+
+      - id: "D4T2-09"
+        type: "multiple"
+        question: "According to the prompting guidance for Claude, which properties make few-shot examples effective? (choose 3)"
+        answers:
+          - { value: "They are relevant: they mirror the actual use case closely", correct: true }
+          - { value: "They are diverse: they cover edge cases and vary enough to avoid unintended patterns", correct: true }
+          - { value: "They are structured: wrapped in tags such as `<example>` so they stand apart from instructions", correct: true }
+          - { value: "They are uniform: all of them share one topic, one length and one result", correct: false }
+          - { value: "They are exhaustive: there is one example for every input that can occur", correct: false }
+        explanation: >-
+          The guidance asks for examples that are relevant (close to the real use case), diverse (edge cases, enough
+          variation that the model does not pick up unintended patterns) and structured (wrapped in `<example>` tags,
+          several inside `<examples>`). Uniform examples teach a surface pattern such as "the answer is always the
+          same". Exhaustive coverage is neither possible nor needed, because a few well-made examples generalize.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices"
+
+      - id: "D4T2-10"
+        type: "single"
+        question: "Scenario: Structured Data Extraction. An error analysis of 500 extracted contracts shows that 93% of the errors fall into two cases: contracts with an amendment that changes the end date, and contracts that state the term as a duration without a date. Standard contracts are extracted correctly. The prompt budget allows three examples. Which examples should the team add?"
+        answers:
+          - { value: "Three standard contracts, because they are the most frequent document type in production", correct: false }
+          - { value: "The three longest contracts of the sample, because long documents hold the most information", correct: false }
+          - { value: "Examples of the two error cases, with a short note on why each end date was derived that way", correct: true }
+          - { value: "Three contracts picked at random, so that the examples do not bias the model to any case", correct: false }
+        explanation: >-
+          Few-shot examples pay off where the model's judgment fails, so the small budget goes to the two ambiguous
+          cases, with the reasoning that leads to the right end date. Standard contracts already work, so examples of
+          them add nothing. Length is unrelated to the errors, and a random pick will most likely show standard
+          contracts again and miss both error cases.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices"
+
+  - name: "4.3 Tool use and schemas"
+    questions:
+      - id: "D4T3-01"
+        type: "single"
+        question: "Scenario: Structured Data Extraction. The prompt ends with 'Return only a JSON object with the fields below.' The pipeline parses the text of the response. About 2% of the responses fail to parse: some start with a sentence, some are wrapped in a code fence, some have a trailing comma. Which change is the most reliable fix?"
+        answers:
+          - { value: "Add three examples of valid JSON output to the prompt and state that no other text is allowed", correct: false }
+          - { value: "Strip code fences and leading sentences with a regular expression and parse the rest again", correct: false }
+          - { value: "Define an extraction tool with a strict JSON schema and read the data from the `tool_use` block", correct: true }
+          - { value: "Write the instruction in capital letters and repeat it as the last line of the system prompt", correct: false }
+        explanation: >-
+          A tool whose `input_schema` describes the fields, with `strict: true`, constrains generation to
+          schema-valid input, so the data arrives as a parsed object in the `tool_use` block and JSON syntax errors
+          cannot occur. Examples and louder instructions lower the failure rate but guarantee nothing. A cleanup
+          expression repairs known symptoms only and fails on the next variant, such as the trailing comma.
+        documentation: "https://platform.claude.com/docs/en/agents-and-tools/tool-use/strict-tool-use"
+
+      - id: "D4T3-02"
+        type: "single"
+        question: "Scenario: Structured Data Extraction. Each request sends one tool, `extract_invoice`, and the document. The request sets no `tool_choice`. For about 6% of the documents, mostly short or unusual ones, the response holds a text block that summarizes the document and no `tool_use` block. What is the most likely root cause?"
+        answers:
+          - { value: "The `input_schema` of the tool is invalid for these documents, so the API drops the tool call", correct: false }
+          - { value: "The tool description is too long, so the model no longer sees the tool for short documents", correct: false }
+          - { value: "The value of `max_tokens` is too low, so the tool call is cut off and replaced with text", correct: false }
+          - { value: "The default `tool_choice` is `auto`, which lets Claude answer in text without calling a tool", correct: true }
+        explanation: >-
+          When tools are provided and `tool_choice` is not set, the default is `auto`: Claude decides whether to call
+          a tool and may respond without one. A schema is checked when the request is made and does not depend on the
+          document, long descriptions are recommended and do not hide a tool, and a truncated response would not
+          produce a complete text summary.
+        documentation: "https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools"
+
+      - id: "D4T3-03"
+        type: "single"
+        question: "A request uses a model that accepts forced tool use and sets `tool_choice` to type `any`. The user message asks Claude to explain its reasoning in a sentence before it calls a tool. What does the response contain?"
+        answers:
+          - { value: "It starts with the tool call; Claude writes no natural-language text before the `tool_use` block", correct: true }
+          - { value: "It starts with the explanation as a text block, which is then followed by the `tool_use` block", correct: false }
+          - { value: "It holds the explanation only, because a text request in the user message overrides `tool_choice`", correct: false }
+          - { value: "It holds a `tool_use` block for every tool in the request, so that the client can pick one", correct: false }
+        explanation: >-
+          With `tool_choice` of type `any` or `tool`, the API makes the response start with a tool call, so Claude
+          emits no explanation before the `tool_use` block, and a request in the user message does not override the
+          parameter. To get text before the call, use `auto`
+          and ask for the tool in the user message. `any` means that Claude must call one of the tools and chooses
+          which; it does not call all of them.
+        documentation: "https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools"
+
+      - id: "D4T3-04"
+        type: "single"
+        question: "Scenario: Structured Data Extraction. Incoming documents are invoices, contracts or receipts, and the type is not known in advance. The request offers three tools: `extract_invoice`, `extract_contract` and `extract_receipt`. With the default settings, 4% of the responses are plain text such as 'This looks like a receipt, shall I extract it?'. The pipeline uses a model that accepts forced tool use. Which change guarantees a structured result for every document?"
+        answers:
+          - { value: 'Set `tool_choice` to `{"type": "tool", "name": "extract_invoice"}`, the most common document type', correct: false }
+          - { value: 'Set `tool_choice` to `{"type": "any"}`, so that Claude must call one of the three tools', correct: true }
+          - { value: 'Keep `tool_choice` at `{"type": "auto"}` and add "always call a tool" to the system prompt', correct: false }
+          - { value: 'Set `tool_choice` to `{"type": "none"}` and ask for the JSON of the matching schema as text', correct: false }
+        explanation: >-
+          `any` requires a call to one of the provided tools and leaves the choice of tool, here the document type,
+          to Claude, which is exactly the case of several schemas and an unknown type. Forcing `extract_invoice`
+          pushes contracts and receipts into the wrong schema. `auto` with a prompt instruction lowers the rate of
+          text answers but does not guarantee a call, and `none` prevents tool calls altogether.
+        documentation: "https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools"
+
+      - id: "D4T3-05"
+        type: "single"
+        question: "Scenario: Structured Data Extraction. A document workflow offers `extract_metadata` and two enrichment tools, `lookup_vendor` and `convert_currency`. The enrichment tools need the output of `extract_metadata`. The system prompt says to extract first, but in 9% of the runs the first call is `lookup_vendor` with a guessed vendor name. The pipeline uses a model that accepts forced tool use. Which change ensures that the extraction runs first?"
+        answers:
+          - { value: 'Send the first request with `tool_choice` of `{"type": "any"}` and the later requests with `auto`', correct: false }
+          - { value: 'Move `extract_metadata` to the first position of the `tools` array and keep the default `tool_choice`', correct: false }
+          - { value: 'Send the first request with `tool_choice` of `{"type": "tool", "name": "extract_metadata"}`, then use `auto`', correct: true }
+          - { value: 'Add "you MUST call extract_metadata before any other tool" to the description of every tool', correct: false }
+        explanation: >-
+          Forced tool selection makes Claude call the named tool, so the first step is `extract_metadata` in every
+          run; later requests return to `auto` so that the enrichment tools can be chosen. `any` guarantees a tool
+          call but still lets Claude pick `lookup_vendor`. The order of the `tools` array and stronger wording are
+          not a guarantee, and a prompt instruction already failed in 9% of the runs.
+        documentation: "https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools"
+
+      - id: "D4T3-06"
+        type: "single"
+        question: "Scenario: Structured Data Extraction. The extraction tool has `strict: true`, and every response passes schema validation. An audit of 1,000 invoices still finds 31 where the line items do not add up to `total_amount` and 12 where the tax amount is in the `shipping_cost` field. Which statement explains this and names the right response?"
+        answers:
+          - { value: "Strict mode was applied to the tool but not to the nested objects; set `strict: true` on each of them", correct: false }
+          - { value: "A schema guarantees structure and types, not correct values; add semantic checks such as a sum check in code", correct: true }
+          - { value: "Schema validation is skipped when `tool_choice` is `auto`; force the tool so that the values are checked", correct: false }
+          - { value: "The schema has too many optional fields, which lets values drift; mark every field as required", correct: false }
+        explanation: >-
+          Strict tool use guarantees that the input matches the JSON schema, which removes syntax and type errors, but
+          a number in the wrong numeric field and a total that does not match its items are both schema-valid.
+          Semantic errors need validation outside the schema. `strict` is a top-level property of the tool
+          definition, the guarantee does not depend on `tool_choice`, and required fields do not make values correct.
+        documentation: "https://platform.claude.com/docs/en/agents-and-tools/tool-use/strict-tool-use"
+
+      - id: "D4T3-07"
+        type: "single"
+        question: |
+          Scenario: Structured Data Extraction. The extraction tool uses the schema fragment below. About 15% of the supplier documents contain no tax number. For those documents the output holds a well-formed tax number that does not occur in the source. Which change is the most effective?
+          ```
+          "properties": {
+            "supplier_name": {"type": "string"},
+            "tax_id": {"type": "string"}
+          },
+          "required": ["supplier_name", "tax_id"]
+          ```
+        answers:
+          - { value: "Allow null for `tax_id` and tell the model to return null when the document has no tax number", correct: true }
+          - { value: "Keep the schema and add 'never invent a tax number' to the system prompt and the tool description", correct: false }
+          - { value: "Remove `tax_id` from the schema and extract tax numbers with a regular expression in a later step", correct: false }
+          - { value: "Keep the schema and reject every output whose `tax_id` fails the checksum of the tax number format", correct: false }
+        explanation: >-
+          A required string forces the model to put some string in the field, so for a document without a tax number
+          the only schema-valid output is a made-up one. A nullable field (for example `"type": ["string", "null"]`)
+          gives the model a valid way to say that the value is absent. A prohibition conflicts with the schema and
+          leaves no valid output, removing the field loses the value where it exists, and a checksum detects some
+          fabrications after the fact without preventing them.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/structured-outputs#json-schema-limitations"
+
+      - id: "D4T3-08"
+        type: "multiple"
+        question: "Scenario: Structured Data Extraction. A tool classifies purchase documents with the field `category`, an enum of `hardware`, `software` and `services`. About 12% of the documents are of kinds that the enum does not list, such as training or licenses, and some documents fit two categories equally. All of them end up in `services`. The data team wants to see the names of new kinds and wants to tell them apart from ambiguous documents. Which schema changes meet this need? (choose 2)"
+        answers:
+          - { value: "Add the enum value `other` together with a string field that holds the kind found in the document", correct: true }
+          - { value: "Add the enum value `unclear` for documents that cannot be assigned to one category", correct: true }
+          - { value: "Replace the enum with a free string so that the model can write any category name it likes", correct: false }
+          - { value: "Make `category` nullable and treat null as the sign of a new or an ambiguous document", correct: false }
+          - { value: "Add twenty more enum values now for every kind of document that may appear in the future", correct: false }
+        explanation: >-
+          `other` plus a detail string keeps the fixed categories and records the name of each new kind, and
+          `unclear` gives ambiguous documents their own valid value, so neither group is forced into `services`. A
+          free string loses the consistent labels that downstream code depends on. Null merges new kinds and
+          ambiguous documents into one signal and records no name, and guessed future values still miss the kinds
+          that nobody predicted.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/structured-outputs"
+
+      - id: "D4T3-09"
+        type: "single"
+        question: "Scenario: Structured Data Extraction. The strict schema defines `delivery_date` as a string with the format `date`, and every output is a valid date such as 2025-04-03. The suppliers are European and write dates day first, for example 03/04/2025 for 3 April. A check against the sources shows that day and month are swapped in 18% of the outputs that come from such dates. Which change is the most effective?"
+        answers:
+          - { value: "Add `strict: true` to the nested date object as well, so that the date format is enforced twice", correct: false }
+          - { value: "Make `delivery_date` nullable, so that the model can leave out every date that it finds ambiguous", correct: false }
+          - { value: "Force the extraction tool with `tool_choice`, so that the model cannot skip the date conversion", correct: false }
+          - { value: "Add normalization rules to the prompt: source dates are day first, and the output is year-month-day", correct: true }
+        explanation: >-
+          The schema fixes the shape of the output, not how the model must read an inconsistent source format, so the
+          prompt has to carry the normalization rule next to the schema: read numeric dates as day first and write
+          them as year-month-day. The outputs are already schema-valid, so more strictness changes nothing. A
+          nullable field discards dates that are present in the source, and forcing the tool affects whether the tool
+          is called, not how a date is interpreted.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/structured-outputs#json-schema-limitations"
+
+      - id: "D4T3-10"
+        type: "single"
+        question: "A Messages API request defines the client tool `extract_contact` with an `input_schema`, and Claude calls the tool. Where does the application find the extracted data?"
+        answers:
+          - { value: "In the `text` field of the first text block, as a JSON string that the application must parse", correct: false }
+          - { value: "In the `input` field of the `tool_use` content block whose `name` is `extract_contact`", correct: true }
+          - { value: "In the `content` field of a `tool_result` block that the API adds to the same response", correct: false }
+          - { value: "In a top-level `structured_output` field of the response, next to `stop_reason`", correct: false }
+        explanation: >-
+          A `tool_use` content block carries `id`, `name` and `input`, and `input` is an object that conforms to the
+          tool's `input_schema`, so the application reads the structured data there. A text block is not where a tool
+          call puts its arguments. For a client tool the application writes the `tool_result` block itself in the
+          next user message, and `structured_output` is a field of the Claude Code CLI JSON output, not of a Messages
+          API response.
+        documentation: "https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls"
+
+  - name: "4.4 Validation and retry loops"
+    questions:
+      - id: "D4T4-01"
+        type: "single"
+        question: "Scenario: Structured Data Extraction. A validator rejects 6% of invoice extractions because the line items do not add up to `total_amount`. The pipeline then sends the identical request again, up to three times, and logs show that the same wrong total comes back in most retries. A spot check shows that the printed totals are right: the model misreads a line item amount. Which change is the most effective first step?"
+        answers:
+          - { value: "Raise the retry limit from three to six identical requests, so that a correct total has more chances to appear", correct: false }
+          - { value: "Send a follow-up request that holds the document, the failed extraction and the exact validation error to correct", correct: true }
+          - { value: "Set `strict: true` on the extraction tool, so that the API guarantees that the total matches the schema", correct: false }
+          - { value: "Send every invoice that fails validation to the human review queue and remove the automatic retry step", correct: false }
+        explanation: >-
+          A retry helps when the model learns what was wrong: the specific validation error, next to the document
+          and its own failed output, points it at the value to fix. An identical request has no new information,
+          so more attempts mostly repeat the error. Strict mode guarantees types and required fields, not
+          arithmetic between fields. Human review for all failures skips a cheap correction step that fixes most
+          of these cases.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices"
+      - id: "D4T4-02"
+        type: "single"
+        question: "Scenario: Structured Data Extraction. A validator checks each extraction against several rules, for example that the line items add up to the total and that the due date is not before the invoice date. On a failure, the pipeline sends the document and the failed extraction back with the message 'The output failed validation. Correct it.' In about half of these retries the model changes fields that were right or returns the same object. Which change is the most effective?"
+        answers:
+          - { value: "Leave the failed extraction out of the retry, so that the model reads the document again without a bias", correct: false }
+          - { value: "Send the retry to a more capable model and keep the message, so that the model finds the error by itself", correct: false }
+          - { value: "Repeat the complete extraction instructions in the retry and mark every one of the rules as critical", correct: false }
+          - { value: "Put the validator's findings in the retry: the field that failed, the rule it broke and the values that conflict", correct: true }
+        explanation: >-
+          A retry corrects an error only when the model knows what the error is: the field, the broken rule and
+          the conflicting values turn the retry into a targeted review and refinement. With a generic message
+          the model has to guess, so it changes correct fields or changes nothing. Without the failed extraction
+          the model repeats its first reading with no hint of what went wrong. A more capable model still does
+          not know which rule failed, and repeated instructions restate rules that the model already had without
+          saying which one it broke.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices#chain-complex-prompts"
+      - id: "D4T4-03"
+        type: "single"
+        question: "Scenario: Structured Data Extraction. The required field `governing_law` fails validation for 9% of contracts. In those contracts the clause reads 'as defined in the Master Services Agreement', and that agreement is not part of the input. After two retries with the validation error, the model starts to return a plausible jurisdiction that the contract does not state. Which change is the most effective?"
+        answers:
+          - { value: "Stop the retries for this error, let the field be null, and route the contract to a step that obtains the agreement", correct: true }
+          - { value: "Allow five retries and make the error message stronger, so that the model searches the contract more carefully", correct: false }
+          - { value: "Add few-shot examples of governing-law clauses from other contracts, so that the model recognizes the clause", correct: false }
+          - { value: "Run the extraction three times for each contract and accept the jurisdiction that two of the runs agree on", correct: false }
+        explanation: >-
+          The value exists only in a document that the model did not receive, so no retry can produce it; pressure
+          to fill a required field makes the model invent one. A nullable field gives the model an honest way to
+          say that the value is absent, and the workflow can then fetch the missing source. More retries and a
+          stronger message increase the pressure to fabricate, few-shot examples help recognition and not absent
+          data, and a majority vote can agree on the same invented value.
+        documentation: "https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/reduce-hallucinations"
+      - id: "D4T4-04"
+        type: "multiple"
+        question: "Scenario: Structured Data Extraction. A validation layer checks every extraction, and a retry sends the document, the failed output and the validation error back to the model. Which validation failures is this retry likely to fix? (choose 2)"
+        answers:
+          - { value: "The invoice date came back as '03/04/2025', and the validator requires the ISO format '2025-04-03'", correct: true }
+          - { value: "The purchase order number is printed only on a separate order form that was not part of the input", correct: false }
+          - { value: "The supplier name from the letterhead was placed in `customer_name`, and the customer in `supplier_name`", correct: true }
+          - { value: "The signature date was on a page that is missing from the scanned file that the pipeline received", correct: false }
+          - { value: "The schema requires a tax rate as a number, and the document states only the gross amount to pay", correct: false }
+        explanation: >-
+          A retry with feedback corrects errors in how the model wrote down information that it has: a date format
+          and a swap of two fields are format and structure errors, and the document in the follow-up request
+          holds everything needed to fix them. The other three values are not in the input at all (another
+          document, a missing page, a rate that is never stated), so a retry can only return the same gap or an
+          invented value. Those cases need the missing source or a nullable field.
+        documentation: "https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/reduce-hallucinations"
+      - id: "D4T4-05"
+        type: "single"
+        question: "Scenario: Structured Data Extraction. To save tokens, the retry request holds only the failed JSON and the validation errors, with the instruction to return a corrected object. The retries now pass validation, but an audit shows that 30% of the corrected values do not occur in the source document. What is the most likely root cause?"
+        answers:
+          - { value: "The validation errors are too specific, so the model changes only the named fields and ignores the rest", correct: false }
+          - { value: "The retry runs in a new request, and a new request always produces a less accurate extraction than the first one", correct: false }
+          - { value: "The retry lacks the original document, so the model can only guess values that satisfy the validator", correct: true }
+          - { value: "The schema has too many required fields, so the model fills the fields with values to finish the object", correct: false }
+        explanation: >-
+          Self-correction needs three inputs: the original document, the failed extraction and the specific
+          errors. Without the document the model has no source to read the right value from, so it produces
+          values that only satisfy the stated rule. Specific errors are what makes a retry work, a new request is
+          not less accurate by itself, and the number of required fields did not change between the first
+          attempt and the retry.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices"
+      - id: "D4T4-06"
+        type: "single"
+        question: "Scenario: Claude Code for Continuous Integration. Developers dismiss about 40% of the review findings. Each finding has a file, a line, a severity and a free-text message, and the team cannot tell which kinds of code cause the dismissed findings. Which change is the most effective first step?"
+        answers:
+          - { value: "Post only the findings with severity 'high', so that developers see fewer findings to dismiss", correct: false }
+          - { value: "Require developers to write a reason for each dismissal before the pull request can merge", correct: false }
+          - { value: "Group the free-text messages with an embedding model each week and label the clusters by hand", correct: false }
+          - { value: "Add a `detected_pattern` field that names the triggering code construct, and count dismissals by it", correct: true }
+        explanation: >-
+          A structured `detected_pattern` field records which code construct triggered each finding, so
+          dismissals can be counted per pattern and the false-positive sources become visible. A severity filter
+          hides findings without showing why they are wrong. Mandatory dismissal reasons move the work to the
+          developers, and clustering free text is extra infrastructure for data that the model can emit
+          directly.
+        documentation: "https://code.claude.com/docs/en/code-review-customize"
+      - id: "D4T4-07"
+        type: "single"
+        question: "Scenario: Claude Code for Continuous Integration. A four-week analysis of the dismissed review findings shows that 71% of them report a broad exception catch in a test fixture file. Every other kind of finding has a dismissal rate below 5%, also in test files. Which change is the most effective next step?"
+        answers:
+          - { value: "Tell the reviewer in the prompt to be more conservative and to report a finding only when it is certain", correct: false }
+          - { value: "Rewrite the criteria for that one kind of finding, for example exclude test fixtures, and keep the other criteria", correct: true }
+          - { value: "Exclude all files in test directories from the review, because most dismissed findings are located there", correct: false }
+          - { value: "Add a second model that votes on every finding, and post only the findings that both models report", correct: false }
+        explanation: >-
+          The dismissal data points at one pattern in one context, so the proportionate fix is a precise
+          criterion for that kind of finding. A general 'be conservative' instruction lowers recall in the categories
+          that work well and does not define the exception. An exclusion of all test files drops the other
+          findings that developers accept there, and a voting model adds cost to every finding for a problem
+          that one rule explains.
+        documentation: "https://code.claude.com/docs/en/code-review-customize"
+      - id: "D4T4-08"
+        type: "single"
+        question: "Scenario: Structured Data Extraction. Some supplier invoices print a total that does not equal the sum of their line items. The extraction copies the printed total, the output passes schema validation, and the finance system books the wrong amount. Finance wants these invoices flagged, not silently changed. Which design fits best?"
+        answers:
+          - { value: "Extract `stated_total` as printed and `calculated_total` from the line items, and flag the invoice when they differ", correct: true }
+          - { value: "Instruct the model to replace the printed total with the sum of the line items whenever the two values differ", correct: false }
+          - { value: "Add a `minimum` of 0 to the total field in the schema, so that the API rejects a total that is not plausible", correct: false }
+          - { value: "Run the extraction twice for each invoice and flag the invoice when the two extracted totals are not equal", correct: false }
+        explanation: >-
+          Two fields make the discrepancy visible: one holds what the document states, the other what the line
+          items give, and a simple comparison flags the invoice for a person. A silent replacement hides a source
+          error that finance asked to see. A numeric bound cannot express a relation between fields, and
+          structured outputs do not support numerical constraints. Two runs both copy the same printed total, so
+          they agree on the wrong value.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/structured-outputs"
+      - id: "D4T4-09"
+        type: "single"
+        question: "Scenario: Structured Data Extraction. A supply agreement gives the delivery date as 15 March in its header and as 15 May in clause 7. The extraction returns one of the two dates, and repeated runs do not always return the same one. Nobody can tell from the document which date is right, and the planning system must not receive a wrong date unnoticed. Which change is the most effective?"
+        answers:
+          - { value: "Instruct the model to use the first occurrence of a value in the document whenever two occurrences differ", correct: false }
+          - { value: "Retry with a validation error until two consecutive runs return the same delivery date for the agreement", correct: false }
+          - { value: "Add a `conflict_detected` boolean and return both dates with their location, so that the record goes to review", correct: true }
+          - { value: "Run the extraction three times and send the date that at least two of the three runs return to planning", correct: false }
+        explanation: >-
+          The source data is inconsistent, so the right output is a flag and both values, not a choice: a
+          `conflict_detected` field lets code route the record to a person. A first-occurrence rule is stable but
+          still picks a date that may be wrong without any signal. A retry cannot resolve a conflict that is in
+          the document, and a majority of runs only makes the arbitrary choice look reliable.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/structured-outputs"
+      - id: "D4T4-10"
+        type: "single"
+        question: "Scenario: Structured Data Extraction. The pipeline uses structured outputs with a JSON schema. About 2% of the responses, all for invoices with more than 200 line items, cannot be parsed. The logs show `stop_reason` `max_tokens` for each of them. Which change is the most effective?"
+        answers:
+          - { value: "Append the parser error to the prompt and send the request again with the same token limit as before", correct: false }
+          - { value: "Mark these invoices as documents with missing information and send them to the human review queue", correct: false }
+          - { value: "Add few-shot examples of long invoices, so that the model learns to close the JSON object correctly", correct: false }
+          - { value: "Retry these requests with a higher `max_tokens` value, so that the full object fits in the response", correct: true }
+        explanation: >-
+          With `stop_reason` `max_tokens` the output was cut off, so it can be incomplete and not match the
+          schema; the documented fix is a retry with a higher `max_tokens` value. Error feedback with the same
+          limit truncates again at the same point. The information is in the document, so human review is
+          unnecessary, and few-shot examples do not change the output budget.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/structured-outputs#invalid-outputs"
+
+  - name: "4.5 Batch processing strategies"
+    questions:
+      - id: "D4T5-01"
+        type: "single"
+        question: "Scenario: Structured Data Extraction. At an intake desk, a clerk scans a customer's form and confirms the extracted fields on screen while the customer waits. To halve the API cost, the team moved this extraction to the Message Batches API. Most results now arrive within a few minutes, but on busy days the clerk waits more than an hour. Which change is the most effective?"
+        answers:
+          - { value: "Submit each scanned form as a batch of its own, because a batch with one request skips the processing queue", correct: false }
+          - { value: "Move the desk extraction to the synchronous Messages API, and keep batches for jobs where no person waits", correct: true }
+          - { value: "Collect the forms of fifteen minutes in one batch, so that the desk gets a fixed and predictable waiting time", correct: false }
+          - { value: "Keep the batch and add prompt caching to the requests, so that the shared instructions are processed faster", correct: false }
+        explanation: >-
+          The Message Batches API processes requests asynchronously and gives no latency guarantee: most batches
+          finish in less than an hour, but a batch can take up to 24 hours. A step that a person waits for needs
+          the synchronous API; the 50% saving fits only work that tolerates the wait. A batch of one request has
+          no completion guarantee either, and a collection interval adds waiting time on top of a processing
+          time that has no fixed bound below 24 hours. Prompt caching lowers the cost of a shared prefix and
+          does not make a batch finish by a set time.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/batch-processing"
+      - id: "D4T5-02"
+        type: "single"
+        question: "Which statement describes when the results of a Message Batch become available?"
+        answers:
+          - { value: "Each result is streamed to the client over an open connection at the moment its request completes", correct: false }
+          - { value: "All results are available within one hour, and requests that are late move to the synchronous API", correct: false }
+          - { value: "When all requests have ended processing or 24 hours after creation, whichever of the two comes first", correct: true }
+          - { value: "Results are available in submission order, so the first requests can be read while later ones still run", correct: false }
+        explanation: >-
+          Results can be read when processing has ended for all requests or after 24 hours, whichever comes
+          first. Most batches finish within an hour, but that is not a guarantee and nothing falls back to the
+          synchronous API. Batch requests cannot use streaming, and results may come back in any order.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/batch-processing#batch-limitations"
+      - id: "D4T5-03"
+        type: "single"
+        question: "Scenario: Structured Data Extraction. A nightly job submits 8,000 documents in one batch and attaches the result at position N of the results file to document N of the input list. An audit finds that about 3% of the extractions belong to a different document. What is the most likely root cause?"
+        answers:
+          - { value: "Results can come back in any order, so they must be matched to the documents by `custom_id` and not by position", correct: true }
+          - { value: "Requests in one batch share a context, so content from one document can leak into the next extraction", correct: false }
+          - { value: "Prompt caching in the batch returned the stored response of an earlier document for some later requests", correct: false }
+          - { value: "The model confuses documents with a similar layout, so the extraction prompt needs more few-shot examples", correct: false }
+        explanation: >-
+          Batch results are not guaranteed to follow the order of the requests, so a positional match attaches
+          some results to the wrong input; the `custom_id` of each request is the documented way to correlate
+          them. Each request in a batch is processed independently, with no shared context. Prompt caching
+          stores a prompt prefix, not a response, and the wrong attachment happens in the job's own code, not in
+          the model.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/batch-processing"
+      - id: "D4T5-04"
+        type: "single"
+        question: "Scenario: Structured Data Extraction. During an extraction the model calls a custom tool `lookup_vendor`, which your backend executes, and then uses the returned vendor ID in the final record. The team wants to move this job to the Message Batches API for the nightly run. Which approach fits the batch API?"
+        answers:
+          - { value: "Keep `lookup_vendor` in the `tools` of each request, because the batch worker calls your backend and then continues", correct: false }
+          - { value: "Resolve the vendor data before submission and put it in each request, because your code cannot return a tool result mid-request", correct: true }
+          - { value: "Force `lookup_vendor` with `tool_choice`, so that the lookup and the final record are completed in the same request", correct: false }
+          - { value: "Raise `max_tokens` for each request, so that the response has room for the tool call and the final record", correct: false }
+        explanation: >-
+          Each batched request is one independent Messages request: when the model asks for a tool that your
+          code runs, the request ends there, and the result could only go into a new request. Data that the
+          extraction needs must therefore be in the prompt before submission. The batch worker runs a tool
+          loop only for server tools, which Anthropic executes, and never calls your backend. A forced tool
+          choice still ends the request at the tool call, and more output tokens do not execute a tool.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/batch-processing#what-can-be-batched"
+      - id: "D4T5-05"
+        type: "single"
+        question: "Scenario: Structured Data Extraction. A contract states that the extraction results of a document are in the customer's system at most 36 hours after the upload. Documents are collected and submitted as a batch at a fixed interval, and the validation and delivery of the results of a batch take up to 2 hours. A batch can use its full 24-hour processing window; assume that no request expires. To keep the number of batches low, the team wants the longest safe interval. Which submission interval is the longest one that guarantees the 36 hours?"
+        answers:
+          - { value: "12 hours, because the wait for submission and the 24 hours of batch processing add up to exactly 36", correct: false }
+          - { value: "24 hours, because most batches end within one hour, which leaves a wide margin for the delivery step", correct: false }
+          - { value: "10 hours, because the wait for submission, 24 hours of processing and 2 hours of delivery add up to 36", correct: true }
+          - { value: "34 hours, because the processing window starts at the upload, so only the 2 hours of delivery count", correct: false }
+        explanation: >-
+          The worst case is a document that arrives directly after a submission: it waits one full interval, then
+          up to 24 hours of processing, then 2 hours of validation and delivery. The interval may therefore be
+          at most 36 - 24 - 2 = 10 hours. A 12-hour interval forgets the delivery step and gives 38 hours. A
+          daily batch relies on the typical completion time, which is not a guarantee, and gives 50 hours in the
+          worst case. The 24-hour window starts when the batch is created, not at the upload, so 34 hours gives
+          60 hours.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/batch-processing#batch-limitations"
+      - id: "D4T5-06"
+        type: "single"
+        question: "Scenario: Structured Data Extraction. A batch of 10,000 documents ends with 9,640 succeeded, 310 errored and 50 expired requests. The errored results are invalid-request errors: those documents are longer than the model's context window. Which next step is the most effective?"
+        answers:
+          - { value: "Submit the complete batch again with a higher `max_tokens` value, so that the long documents fit this time", correct: false }
+          - { value: "Submit the 360 failed requests again without changes until each of them returns a succeeded result", correct: false }
+          - { value: "Find the failed requests by `custom_id`, resubmit only those, and split the oversized documents into chunks first", correct: true }
+          - { value: "Cancel batch processing for this document type and send all 10,000 documents through the synchronous API", correct: false }
+        explanation: >-
+          The `custom_id` identifies exactly which documents failed, so only those go into a new batch, and the
+          oversized ones need a change (chunks) because the same request fails the same way again; the expired
+          requests can be sent again as they are. A full resubmission pays again for 9,640 good results, and
+          `max_tokens` limits the output, not the input. Unchanged retries repeat the invalid-request error, and
+          the synchronous API has the same context limit.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/batch-processing"
+      - id: "D4T5-07"
+        type: "single"
+        question: "A Message Batch has ended. 40 of its requests have the result type `expired`, and no request has the type `errored`. What does this result type mean, and how should the job handle these requests?"
+        answers:
+          - { value: "The request bodies failed validation during processing; correct each body before you submit it again", correct: false }
+          - { value: "The results were ready but were not downloaded within 24 hours; request the results file of the batch again", correct: false }
+          - { value: "The responses were cut off at the `max_tokens` limit of the requests; raise the limit and submit them again", correct: false }
+          - { value: "The batch reached its 24-hour expiration before the requests went to the model; submit them in a new batch", correct: true }
+        explanation: >-
+          `expired` means that the batch reached its 24-hour expiration before the request could be sent to the
+          model: nothing is wrong with the request, it is not billed, and it can go into a new batch as it is.
+          A request that fails validation gets the type `errored`, not `expired`. Results stay available for
+          download for 29 days after the batch was created, so a late download does not expire them. An expired
+          request never reached the model, so no response exists that `max_tokens` could cut off.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/batch-processing"
+      - id: "D4T5-08"
+        type: "single"
+        question: "Scenario: Structured Data Extraction. The team will process 200,000 archived documents with a new extraction prompt through the Message Batches API. In a pilot batch with an earlier prompt, 18% of the results failed validation, and it took three rounds of resubmission to finish. Which step is the most effective before the large submission?"
+        answers:
+          - { value: "Refine the prompt on a representative sample with edge cases until the validation pass rate is acceptable", correct: true }
+          - { value: "Submit all documents now and resubmit the failed ones by `custom_id` after each round of validation", correct: false }
+          - { value: "Split the documents into twenty batches of 10,000 and submit them together, so that they run in parallel", correct: false }
+          - { value: "Add an instruction to each request to validate its own output and to repeat the extraction when it fails", correct: false }
+        explanation: >-
+          A prompt problem repeats in every request, so each percent of failures in 200,000 documents costs a
+          resubmission round and up to another day. A sample run that includes the edge cases finds those
+          problems cheaply and raises the first-pass success rate before the volume is spent. Resubmission by
+          `custom_id` is the repair path, not the plan; smaller batches change manageability, not quality; and a
+          self-validation instruction is no substitute for a prompt that was tested.
+        documentation: "https://platform.claude.com/docs/en/test-and-evaluate/develop-tests"
+      - id: "D4T5-09"
+        type: "multiple"
+        question: "Scenario: Claude Code for Continuous Integration. The platform team reviews its workloads to decide which of them can move to the Message Batches API at half the cost. Which workloads fit the batch API? (choose 3)"
+        answers:
+          - { value: "A weekly audit of the 50,000 code comments in the monorepo for outdated references, read on Monday", correct: true }
+          - { value: "The required status check that reviews each pull request before the merge button becomes active", correct: false }
+          - { value: "A nightly job that proposes test cases for the modules that changed that day, read the next morning", correct: true }
+          - { value: "An evaluation of a new review prompt against 5,000 stored test cases before next week's release", correct: true }
+          - { value: "An answer to a developer who asks in the chat tool why the build of the current branch fails", correct: false }
+        explanation: >-
+          The batch API fits work that nobody waits for: a weekly audit, a nightly generation job and a
+          large-scale evaluation all tolerate a completion time of up to 24 hours and gain the 50% saving. A
+          required pre-merge check and a chat answer block a person, and the batch API has no latency
+          guarantee, so both need the synchronous Messages API.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/batch-processing"
+      - id: "D4T5-10"
+        type: "single"
+        question: "Scenario: Claude Code for Continuous Integration. A weekly dependency audit must be in the team channel on Monday at 08:00. For months the batch was submitted on Sunday at 23:00 and ended within 40 minutes. Last Monday it was still in progress at 08:00. Which statement should drive the redesign?"
+        answers:
+          - { value: "Poll `processing_status` every ten seconds, because frequent status requests move a batch forward in the queue", correct: false }
+          - { value: "Submit one batch per repository, because a batch below 1,000 requests has a one-hour completion guarantee", correct: false }
+          - { value: "An hour is typical, not guaranteed: submit at least 24 hours before the deadline and handle `expired` results", correct: true }
+          - { value: "Pass a one-hour `expires_at` value when you create the batch, so that the API gives the batch priority", correct: false }
+        explanation: >-
+          Most batches end within an hour, but the only bound is the 24-hour expiry, and processing can slow
+          down with demand. A deadline is safe only when the submission is at least 24 hours earlier, and the
+          job must also handle requests that expired. Polling only reads the status. No batch size carries a
+          completion guarantee, and `expires_at` is a field of the response, not a priority setting.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/batch-processing#batch-limitations"
+
+  - name: "4.6 Multi-instance and multi-pass review"
+    questions:
+      - id: "D4T6-01"
+        type: "single"
+        question: "Scenario: Claude Code for Continuous Integration. A pipeline step asks Claude to generate unit tests and then, in the same conversation, to review the tests it wrote. The review approves 97% of the tests. Engineers later find tests that assert the wrong behavior, each based on the same misreading of the requirement as the generation step. Which change is the most effective?"
+        answers:
+          - { value: "Add 'be extremely critical of your own work' to the review instruction in the same conversation", correct: false }
+          - { value: "Ask the same conversation to review the tests two times and report only the issues found in both passes", correct: false }
+          - { value: "Raise the thinking effort of the generation step, so that the model reasons longer before it writes tests", correct: false }
+          - { value: "Run the review in a second Claude instance that gets the tests and the requirement, not the conversation", correct: true }
+        explanation: >-
+          The generating conversation still holds the reasoning that produced the tests, so its review tends to
+          accept the same misreading. A second instance without that context reads the requirement again and
+          can disagree. A stricter self-review instruction and a repeated self-review both keep the same
+          context, and more thinking in the generation step does not add an independent check.
+        documentation: "https://code.claude.com/docs/en/best-practices#give-claude-a-check-to-run"
+      - id: "D4T6-02"
+        type: "single"
+        question: "Why does a review in the session that generated the code find fewer subtle issues than a review by a fresh instance?"
+        answers:
+          - { value: "The session keeps the reasoning behind its decisions, so the review tends to accept the same assumptions", correct: true }
+          - { value: "The context window is almost full after generation, so the review reads a truncated copy of the code", correct: false }
+          - { value: "The review turn is served from the prompt cache, so the model returns its earlier answer without a new pass", correct: false }
+          - { value: "A review needs a different model than the generator, because one model always repeats its own output", correct: false }
+        explanation: >-
+          The limit of self-review is the retained context: the model already holds the reasoning for each
+          decision and is less likely to question it. A fresh reviewer has not seen that reasoning, which is
+          why it helps, even with the same model. The context window is not the cause in a normal session, and
+          the prompt cache stores a prompt prefix, never a response.
+        documentation: "https://code.claude.com/docs/en/best-practices"
+      - id: "D4T6-03"
+        type: "single"
+        question: "Scenario: Claude Code for Continuous Integration. Generated code passed the pipeline's self-review and later failed in production because of a race condition. To save cost, a colleague proposes to drop the planned independent review instance and to give the generator more thinking effort plus the instruction 'review your work carefully before you finish'. How should you evaluate this proposal?"
+        answers:
+          - { value: "It is equivalent: with enough thinking, a model re-derives the code from scratch and finds the same issues", correct: false }
+          - { value: "It helps less: the checks run in the context that made the decisions, so keep the independent instance", correct: true }
+          - { value: "It is sufficient when the self-review instruction runs two times and both runs report no issues", correct: false }
+          - { value: "It cannot work, because thinking and structured review output cannot be used in the same request", correct: false }
+        explanation: >-
+          More thinking and a self-check instruction can catch some errors, but both run inside the context
+          that already justified the code, so subtle wrong assumptions survive. An instance without the
+          generator's reasoning is the more effective check for such issues. Thinking does not reset the
+          context, two self-reviews share the same blind spot, and thinking works together with structured
+          output.
+        documentation: "https://code.claude.com/docs/en/best-practices"
+      - id: "D4T6-04"
+        type: "single"
+        question: "Scenario: Claude Code for Continuous Integration. The pipeline reviews each of the 35 changed files of a pull request in its own pass, which receives only that file, and the local findings are precise. A bug still reached production: `billing/rates.py` now returns amounts in cents, and its caller in `invoices/export.py` still treats the value as dollars. Both file reviews were clean. Which change is the most effective?"
+        answers:
+          - { value: "Replace the per-file passes with one pass over the whole pull request, so that the model sees every file", correct: false }
+          - { value: "Tell each per-file pass to consider how the other files of the pull request use the code in its file", correct: false }
+          - { value: "Add a separate integration pass that examines changed interfaces and the data flow between the files", correct: true }
+          - { value: "Lower the severity threshold of the per-file passes, so that they report more possible unit problems", correct: false }
+        explanation: >-
+          Per-file passes are right for local issues, and a mismatch between a function and its caller is not
+          local: it needs a pass whose only job is the data flow across files. A single pass over everything
+          of 35 files gives up the focus that makes the local findings precise. A per-file pass cannot reason
+          about files it does not receive, and a lower threshold produces more local findings, not cross-file ones.
+        documentation: "https://www.anthropic.com/engineering/building-effective-agents"
+      - id: "D4T6-05"
+        type: "single"
+        question: "What is the main reason to split the review of a large change into per-file passes plus a separate cross-file pass?"
+        answers:
+          - { value: "Each file is read only once, so the total token cost is lower than the cost of one combined review pass", correct: false }
+          - { value: "A request accepts the content of one file only, so a change with many files cannot be reviewed in one pass", correct: false }
+          - { value: "Passes that run in parallel return identical findings on every run, so the review becomes deterministic", correct: false }
+          - { value: "Each pass has one focused job, which prevents uneven depth and contradictory findings across many files", correct: true }
+        explanation: >-
+          A model gives more consistent attention when each call handles one consideration: a single pass over
+          many files dilutes attention, which shows as thin feedback on some files and findings that contradict
+          each other. Focused per-file passes fix the depth, and the cross-file pass covers the interactions.
+          The split usually costs more tokens, not fewer; one request can hold many files; and parallel passes
+          do not make the output deterministic.
+        documentation: "https://www.anthropic.com/engineering/building-effective-agents"
+      - id: "D4T6-06"
+        type: "single"
+        question: "Scenario: Claude Code for Continuous Integration. The review posts about 120 findings a week, and developers judge roughly a third of them wrong. The team wants certain findings posted automatically and doubtful ones sent to a small triage rota, without a manual check of every finding. Which design enables this routing?"
+        answers:
+          - { value: "A verification pass checks each finding against the code and reports a confidence per finding, and code routes on it", correct: true }
+          - { value: "The review pass adds one overall confidence score for the whole pull request, and code routes the review on it", correct: false }
+          - { value: "The pipeline posts the findings with severity 'high' and sends the findings of every other severity to triage", correct: false }
+          - { value: "The pipeline posts all findings and removes a finding later when two developers mark it as not useful", correct: false }
+        explanation: >-
+          Routing needs a signal for each finding: a verification pass that re-checks a finding against the code
+          and states its confidence gives code a value to route on, so high-confidence findings are posted and
+          low-confidence ones go to triage. One score for the whole review cannot separate good findings from
+          bad ones in the same pull request. Severity says how bad an issue would be, not how likely it is
+          real, and removal after the post keeps the noise that the team wants to avoid.
+        documentation: "https://code.claude.com/docs/en/code-review#how-reviews-work"
+      - id: "D4T6-07"
+        type: "single"
+        question: "Scenario: Claude Code for Continuous Integration. A verification pass reports a confidence between 0 and 1 for each finding, and findings below 0.8 go to human triage. After a month, developers still dismiss many auto-posted findings in the 'performance' category, while triage receives 'security' findings that are almost always correct. Which step is the most effective?"
+        answers:
+          - { value: "Raise the threshold to 0.99 for all categories, so that nearly every finding is checked by a person first", correct: false }
+          - { value: "Compare confidence with the accept and dismiss decisions per category, and set the thresholds from that data", correct: true }
+          - { value: "Instruct the verification pass to report lower confidence values, so that fewer findings are auto-posted", correct: false }
+          - { value: "Remove the confidence field and send every finding of the 'performance' category to human triage", correct: false }
+        explanation: >-
+          A self-reported confidence is useful for routing only after it is calibrated against real outcomes:
+          the accept and dismiss decisions show what each confidence band means in each category, and the
+          thresholds follow from that. A threshold of 0.99 everywhere removes the automation, also where it
+          works. An instruction to report lower values shifts all scores without making them more accurate,
+          and removing the field discards the signal for every category.
+        documentation: "https://platform.claude.com/docs/en/test-and-evaluate/develop-tests"
+      - id: "D4T6-08"
+        type: "multiple"
+        question: "Scenario: Claude Code for Continuous Integration. A second Claude instance will review the code that a first instance generates in the pipeline. Which inputs should the reviewing instance receive? (choose 2)"
+        answers:
+          - { value: "The full transcript of the generation run, so that the reviewer can follow each decision of the generator", correct: false }
+          - { value: "The diff or the changed files that the generation run produced, as they will be merged", correct: true }
+          - { value: "The generator's closing summary, which states that the change is complete and that all cases are handled", correct: false }
+          - { value: "The requirement or specification that the change must meet, with the edge cases that it lists", correct: true }
+          - { value: "The generator's intermediate plan with the alternatives that it considered and rejected on the way", correct: false }
+        explanation: >-
+          An independent reviewer needs the work product and the standard to check it against: the diff and the
+          specification. The transcript, the closing summary and the plan all carry the generator's reasoning
+          and conclusions; with them the reviewer inherits the same assumptions, which removes the benefit of a
+          fresh instance.
+        documentation: "https://code.claude.com/docs/en/best-practices"
+      - id: "D4T6-09"
+        type: "single"
+        question: |
+          Scenario: Claude Code for Continuous Integration. A pipeline job runs these two commands, and the second one almost never reports a problem, although engineers find bugs in the merged changes:
+          ```
+          claude -p "Implement the change in TASK.md" --allowedTools "Read,Edit,Bash"
+          claude -p "Review the change for bugs and list findings" --continue
+          ```
+          Which change is the most effective?
+        answers:
+          - { value: "Replace `--continue` with `--resume` and the session ID of the first command, so that the review sees the full history", correct: false }
+          - { value: "Keep `--continue` and add `--append-system-prompt` with a strict reviewer role to the second command", correct: false }
+          - { value: "Run the review as a new `claude -p` call without `--continue`, and give it the diff and TASK.md as input", correct: true }
+          - { value: "Add `--output-format json` to the second command, so that the pipeline can parse the findings it returns", correct: false }
+        explanation: >-
+          `--continue` continues the most recent conversation, so the review runs with the implementation's
+          reasoning in context and tends to confirm it. A new `claude -p` call starts a fresh session that sees
+          only the diff and the task. `--resume` with the session ID loads the same history, a reviewer role on
+          top of that history keeps the bias, and JSON output changes the format, not the findings.
+        documentation: "https://code.claude.com/docs/en/headless#continue-conversations"
+      - id: "D4T6-10"
+        type: "single"
+        question: "Scenario: Claude Code for Continuous Integration. A pull request with 48 files gets per-file review passes and then an integration pass. The integration pass receives all 48 files in full and the instruction 'review everything again and look for cross-file issues'. Its output repeats local findings, contradicts some per-file findings, and missed a changed return type that breaks two callers. Which change is the most effective?"
+        answers:
+          - { value: "Remove the integration pass and ask each per-file pass to list the callers that its file might break", correct: false }
+          - { value: "Run the integration pass before the per-file passes, so that its findings guide the per-file reviews", correct: false }
+          - { value: "Let the integration pass decide by majority with the per-file findings which of the contradictory findings to keep", correct: false }
+          - { value: "Limit the integration pass to cross-file data flow: give it the changed interfaces and their call sites only", correct: true }
+        explanation: >-
+          The integration pass repeats the mistake that the split was meant to remove: with every file and a
+          broad instruction, its attention is diluted, so it re-judges local code and misses the interaction.
+          A narrow job (changed interfaces, their callers, no local review) keeps it focused on what only it
+          can find. Per-file passes cannot see callers in other files, the order of the passes does not narrow
+          the scope, and a vote hides the contradiction without fixing its cause.
+        documentation: "https://www.anthropic.com/engineering/building-effective-agents"

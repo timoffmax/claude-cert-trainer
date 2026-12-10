@@ -1,0 +1,4 @@
+{#- The exam domains an attempt's setup picked; nothing for an attempt over every domain (also a drill, a review). -#}
+{%- if attempt.topics is not empty -%}
+    <span class="attempt-topics">· {{ attempt.topics|map(topic => topic.label)|join(', ') }}</span>
+{%- endif -%}

@@ -1,0 +1,116 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Question {{ item.position }} of {{ attempt.length }}{% endblock %}
+
+{% block width %}{{ is_exam_run ? 'max-w-5xl' : 'max-w-3xl' }}{% endblock %}
+
+{#- The countdown script only shows the time and presses the hidden finish button at zero; the server checks the
+    deadline. -#}
+{% block javascripts %}
+    {% if seconds_left is not null %}<script src="{{ asset('js/timer.js') }}" defer></script>{% endif %}
+{% endblock %}
+
+{% block body %}
+    {#- The bar stays in view while the page scrolls: progress, time left and the way to the question grid. -#}
+    <div class="quiz-bar">
+        <p class="quiz-count m-0 tabular-nums whitespace-nowrap"><span class="visually-hidden">Question </span><strong class="text-xl">{{ item.position }}</strong><span class="visually-hidden"> of </span><span class="text-muted" aria-hidden="true"> / </span><span class="text-muted">{{ attempt.length }}</span></p>
+        {% if seconds_left is not null %}
+            <p class="exam-timer" role="timer" data-seconds-left="{{ seconds_left }}">
+                <span class="exam-timer-label text-sm font-normal text-muted max-sm:sr-only">Time left</span>
+                <span class="exam-timer-value text-lg">{% include 'quiz/_time_left.html.twig' with {seconds: seconds_left} only %}</span>
+            </p>
+        {% endif %}
+        {% if is_exam_run %}
+            <a class="quiz-bar-link tap-link ml-auto whitespace-nowrap lg:hidden" href="#question-grid">All questions</a>
+        {% endif %}
+    </div>
+
+    <div class="{{ is_exam_run ? 'lg:grid lg:grid-cols-[minmax(0,1fr)_18rem] lg:items-start lg:gap-8' }}">
+        <div class="min-w-0">
+            <p class="quiz-progress m-0 text-sm text-muted">{{ attempt.mode.label }} · {{ item.topic.label }}</p>
+            {% if seconds_left is not null %}
+                <p class="hint timer-hint mt-1">Ends {{ attempt.deadlineAt|date('H:i:s') }} UTC. At zero, an open page saves its answer and finishes the exam.</p>
+            {% endif %}
+
+            {#- Checkboxes for every question, with no hint of how many answers are correct. -#}
+            <form class="question-form" id="question-form" method="post" action="{{ path('app_quiz_answer', {position: item.position}) }}">
+                <input type="hidden" name="_token" value="{{ csrf_token('quiz-answer') }}">
+                <input type="hidden" name="active_attempt_id" value="{{ attempt.id }}">
+                <div class="question-text">{% include 'quiz/_text.html.twig' with {blocks: item.textBlocks} only %}</div>
+
+                <fieldset class="answers">
+                    <legend class="text-sm font-medium text-muted">Answers</legend>
+                    {% for answer in item.answers %}
+                        <label class="answer">
+                            <input type="checkbox" name="answers[]" value="{{ answer.key }}"{% if answer.isSelected %} checked{% endif %}>
+                            <span class="answer-letter">{{ answer.letter }}.</span>
+                            <span class="answer-text">{% include 'quiz/_inline.html.twig' with {segments: answer.segments} only %}</span>
+                        </label>
+                    {% endfor %}
+                </fieldset>
+
+                {#- Phones: the main buttons stay at the bottom of the screen while the answers scroll. -#}
+                {% if is_exam_run %}
+                    <label class="choice flag mt-2">
+                        <input type="checkbox" name="flagged" value="1"{% if item.isFlagged %} checked{% endif %}>
+                        <span>Flag for review <span class="text-warn-text" aria-hidden="true">⚑</span></span>
+                    </label>
+                    {#- The first button is the one Enter presses: Next, or Save on the last question. The grid cells
+                        below are submit buttons of this form too, so they must stay after it in the document. -#}
+                    <div class="actions sticky bottom-0 z-20 -mx-4 mt-4 grid grid-cols-2 gap-3 border-t border-line bg-surface px-4 py-3 sm:static sm:mx-0 sm:flex sm:border-0 sm:bg-transparent sm:px-0">
+                        {% if item.position < attempt.length %}
+                            <button type="submit" name="go" value="next" class="btn btn-primary {{ item.position > 1 ? '' : 'col-span-2' }}">Next</button>
+                        {% else %}
+                            <button type="submit" name="go" value="stay" class="btn btn-primary {{ item.position > 1 ? '' : 'col-span-2' }}">Save</button>
+                        {% endif %}
+                        {% if item.position > 1 %}
+                            <button type="submit" name="go" value="previous" class="btn btn-secondary order-first">Previous</button>
+                        {% endif %}
+                    </div>
+                    <div class="mt-3">
+                        <button type="submit" name="go" value="review" class="btn btn-secondary w-full sm:w-auto">Save and check before finish</button>
+                        {#- Only the countdown script presses this one, at zero: it saves the page and finishes at once. -#}
+                        {% if seconds_left is not null %}
+                            <button type="submit" name="go" value="finish" data-timer-finish hidden>Save and finish exam</button>
+                        {% endif %}
+                    </div>
+                {% else %}
+                    {#- The first button is the one Enter presses; the second stores an answer with no key, graded as wrong. -#}
+                    <div class="actions sticky bottom-0 z-20 -mx-4 mt-4 grid gap-3 border-t border-line bg-surface px-4 py-3 sm:static sm:mx-0 sm:flex sm:flex-wrap sm:border-0 sm:bg-transparent sm:px-0">
+                        <button type="submit" class="btn btn-primary w-full sm:w-auto">Check answer</button>
+                        <button type="submit" name="go" value="unknown" class="btn btn-secondary w-full sm:w-auto">I don't know, show the answer</button>
+                    </div>
+                {% endif %}
+            </form>
+        </div>
+
+        {#- After the form, so the keyboard reaches the answers first and Enter still presses Next; the bar's link jumps
+            here. Wide screens show it as a sidebar next to the question. Each cell posts the answer form: a jump saves
+            the open answer and the flag first, and the server checks the position. -#}
+        {% if is_exam_run %}
+            <section class="question-grid card mt-6 focus:outline-none lg:sticky lg:top-20 lg:mt-0 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto lg:p-4" id="question-grid" aria-labelledby="question-grid-title" tabindex="-1">
+                <h2 id="question-grid-title">All questions</h2>
+                <nav class="position-grid grid grid-cols-[repeat(auto-fill,minmax(2.75rem,1fr))] gap-1.5 lg:grid-cols-6 lg:gap-1" aria-label="Questions">
+                    {% for nav_item in attempt.items %}
+                        {% set is_current = (nav_item.position == item.position) %}
+                        {% set cell_class = "grid-cell lg:min-h-9 #{is_current ? 'is-current'} #{nav_item.answered ? 'is-answered'} #{nav_item.flagged ? 'is-flagged'}" %}
+                        <button type="submit" form="question-form" name="go" value="goto-{{ nav_item.position }}" class="{{ cell_class }}"{% if is_current %} aria-current="page"{% endif %}>{{ nav_item.position }}
+                            {%- if nav_item.flagged %}<span class="cell-flag" aria-hidden="true">⚑</span>{% endif -%}
+                            {%- if nav_item.answered %}<span class="visually-hidden">, answered</span>{% endif -%}
+                            {%- if nav_item.flagged %}<span class="visually-hidden">, flagged</span>{% endif -%}
+                        </button>
+                    {% endfor %}
+                </nav>
+                <ul class="grid-legend mt-4 mb-0 grid grid-cols-2 gap-2 p-0 text-sm text-muted" aria-label="Legend">
+                    <li class="flex items-center gap-2"><span class="legend-cell grid-cell is-answered" aria-hidden="true"></span>Answered</li>
+                    <li class="flex items-center gap-2"><span class="legend-cell grid-cell" aria-hidden="true"></span>Not answered</li>
+                    <li class="flex items-center gap-2"><span class="legend-cell grid-cell is-flagged" aria-hidden="true"><span class="cell-flag">⚑</span></span>Flagged</li>
+                    <li class="flex items-center gap-2"><span class="legend-cell grid-cell is-current" aria-hidden="true"></span>This question</li>
+                </ul>
+                <p class="hint mb-0">A cell saves this page, then opens its question.</p>
+            </section>
+        {% endif %}
+    </div>
+
+    {% include 'quiz/_controls.html.twig' with {show_finish: not is_exam_run, attempt_id: attempt.id} only %}
+{% endblock %}

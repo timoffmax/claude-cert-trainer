@@ -1,0 +1,32 @@
+{#- Inline SVG charts: presentation attributes and CSS classes only (the CSP allows no inline style and no script). -#}
+
+{#- One horizontal bar for a 0-100 share; mark draws a vertical line (the pass line), null draws none. -#}
+{% macro bar(percent, mark = null) %}
+    <svg class="bar" viewBox="0 0 100 10" width="160" height="12" preserveAspectRatio="none" role="img" aria-label="{{ percent is null ? 'no data' : percent ~ '%' }}">
+        <rect class="bar-track" x="0" y="0" width="100" height="10"></rect>
+        {% if percent is not null %}
+            <rect class="bar-fill{% if mark is not null and percent >= mark %} is-passing{% endif %}" x="0" y="0" width="{{ percent }}" height="10"></rect>
+        {% endif %}
+        {% if mark is not null %}
+            <line class="bar-mark" x1="{{ mark }}" y1="0" x2="{{ mark }}" y2="10" vector-effect="non-scaling-stroke"></line>
+        {% endif %}
+    </svg>
+{% endmacro %}
+
+{#- One column per 0-100 score, oldest left, with a horizontal line at the mark. -#}
+{% macro columns(percents, mark) %}
+    {% set step = 12 %}
+    {% set chart_width = max(percents|length * step, step) %}
+    <svg class="columns" viewBox="0 0 {{ chart_width }} 100" width="{{ min(chart_width * 4, 640) }}" height="120" preserveAspectRatio="none" role="img" aria-label="Timed exam scores, oldest first">
+        <rect class="bar-track" x="0" y="0" width="{{ chart_width }}" height="100"></rect>
+        {% for percent in percents %}
+            <rect class="bar-fill{% if percent >= mark %} is-passing{% endif %}" x="{{ (loop.index0 * step) + 2 }}" y="{{ 100 - percent }}" width="{{ step - 4 }}" height="{{ percent }}"></rect>
+        {% endfor %}
+        <line class="bar-mark" x1="0" y1="{{ 100 - mark }}" x2="{{ chart_width }}" y2="{{ 100 - mark }}" vector-effect="non-scaling-stroke"></line>
+    </svg>
+{% endmacro %}
+
+{#- "7/10 (70%)", or a dash without scored items. -#}
+{% macro accuracy(accuracy) %}
+    {%- if accuracy.percent is null -%}–{%- else -%}{{ accuracy.correct }}/{{ accuracy.total }} ({{ accuracy.percent }}%){%- endif -%}
+{% endmacro %}

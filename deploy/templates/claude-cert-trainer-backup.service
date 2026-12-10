@@ -1,0 +1,76 @@
+# claude-cert-trainer-backup: the daily database backup (claude-cert-trainer-backup.timer starts it). It runs app:db:backup:
+# VACUUM INTO data/backups/cert-<UTC stamp>.sqlite, PRAGMA integrity_check on the copy (a failed copy is deleted
+# and the unit fails), the fixes export fixes-<stamp>.json next to it, then it keeps the newest 14 pairs.
+# claude-cert-trainer.service runs the same command with --pre-start before each start: a database copy only, with no fixes
+# export, into backups/pre-start/ (newest 10 kept there), and it never prunes the daily ones. Same user, environment, credentials and sandbox
+# as claude-cert-trainer.service (see the comments there); it reads the cache that the main unit warmed up.
+# Template: deploy/render-site fills the placeholders from deploy/site.env.
+[Unit]
+Description=claude-cert-trainer-backup: daily SQLite backup and fixes export of claude-cert-trainer
+RequiresMountsFor=@APP_ROOT@
+After=claude-cert-trainer.service
+
+[Service]
+Type=oneshot
+User=claudecerttrainer
+Group=claudecerttrainer
+WorkingDirectory=@APP_ROOT@/app
+Environment=APP_ENV=prod
+Environment=APP_CACHE_DIR=@APP_ROOT@/data/var/cache
+Environment=APP_SHARE_DIR=@APP_ROOT@/data/var/share
+Environment=APP_LOG_DIR=@APP_ROOT@/data/var/log
+Environment=DATABASE_URL=sqlite:///@APP_ROOT@/data/db/cert.sqlite
+Environment=BACKUP_DIR=@APP_ROOT@/data/backups
+Environment=PHP_INI_SCAN_DIR=@APP_ROOT@/etc/php.d
+Environment=HOME=@APP_ROOT@/data/home
+# Caddy keeps its small state (instance id, locks) under XDG_*; persist_config off writes no config there.
+Environment=XDG_DATA_HOME=@APP_ROOT@/data/caddy/data
+Environment=XDG_CONFIG_HOME=@APP_ROOT@/data/caddy/config
+# The Go runtime collects garbage harder near this soft limit, well under MemoryMax=.
+Environment=GOMEMLIMIT=300MiB
+# systemd copies this file into a private $CREDENTIALS_DIRECTORY for this unit; .env.prod points APP_SECRET_FILE
+# there. The accounts live in the database (app_user).
+LoadCredential=app_secret:@APP_ROOT@/credentials/app_secret
+ExecStart=@APP_ROOT@/bin/frankenphp php-cli @APP_ROOT@/app/bin/console app:db:backup
+TimeoutStartSec=300
+
+# Files: owner-only modes, a private /tmp, a read-only system, no /home, an empty read-only /run.
+UMask=0077
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+TemporaryFileSystem=/run:ro
+# SQLite in WAL mode needs write access for readers too (the -shm file).
+ReadWritePaths=@APP_ROOT@/data
+# The credential sources are read by systemd, never by the app; see claude-cert-trainer.service for the extra paths.
+InaccessiblePaths=@INACCESSIBLE_PATHS@
+# Privileges: none to gain or keep.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+PrivateDevices=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectClock=yes
+ProtectHostname=yes
+# The same address families as claude-cert-trainer.service: no IPv6, no netlink, no packet sockets.
+RestrictAddressFamilies=AF_INET AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+# Go needs no writable and executable memory, and php.d/app.ini turns both PHP JITs off.
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+# connect() is removed (EPERM), so this unit cannot open any outbound connection, also not to other local
+# services on the server. @resources goes too, so the Go runtime's setrlimit() call gets EPERM (LimitNOFILE= below sets
+# the limit).
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources connect
+SystemCallErrorNumber=EPERM
+
+# The backup accepts no connection either.
+IPAddressDeny=any
+
+LimitNOFILE=4096
+MemoryMax=256M
+TasksMax=16

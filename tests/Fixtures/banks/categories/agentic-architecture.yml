@@ -1,0 +1,8 @@
+categories:
+  - name: "PHP - Types"
+    questions:
+      - id: "PHP-01"
+        question: "What does intdiv(7, 2) return?"
+        answers:
+          - { value: 3, correct: true }
+          - { value: 3.5, correct: false }

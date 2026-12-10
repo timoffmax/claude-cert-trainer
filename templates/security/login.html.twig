@@ -1,0 +1,32 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Log in{% endblock %}
+
+{% block width %}max-w-md{% endblock %}
+
+{% block body %}
+    <div class="card mt-4 sm:mt-10">
+        <h1>Log in</h1>
+
+        {% if error %}
+            {#- No translator is installed: replace() fills the message's placeholders. -#}
+            <p class="alert alert-error" role="alert">{{ error.messageKey|replace(error.messageData) }}</p>
+        {% endif %}
+
+        <form class="login-form form-stack" method="post" action="{{ path('app_login') }}">
+            <label for="username">User name</label>
+            <input type="text" id="username" name="_username" value="{{ last_username }}" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus>
+
+            <label for="password">Password</label>
+            <input type="password" id="password" name="_password" autocomplete="current-password" required>
+
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token('authenticate') }}">
+
+            <button type="submit" class="btn btn-primary">Log in</button>
+        </form>
+    </div>
+
+    {% if registration_enabled %}
+        <p class="register-link link-line text-center">No account yet? <a class="tap-link" href="{{ path('app_register') }}">Create an account</a></p>
+    {% endif %}
+{% endblock %}

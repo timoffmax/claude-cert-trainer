@@ -1,0 +1,64 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Attempts{% endblock %}
+
+{% block width %}max-w-5xl{% endblock %}
+
+{% block body %}
+    <h1>Attempts</h1>
+
+    {% if attempts is empty %}
+        <p class="placeholder">No attempts yet. <a class="tap-link" href="{{ path('app_quiz_new') }}">Start a quiz</a>.</p>
+    {% else %}
+        {#- Phones: one card per attempt (stack-table). -#}
+        <div class="sm:overflow-x-auto sm:rounded-2xl sm:border sm:border-line sm:bg-surface">
+            <table class="attempts data-table stack-table">
+                <thead>
+                    <tr>
+                        <th scope="col">#</th>
+                        <th scope="col">Started (UTC)</th>
+                        <th scope="col">Mode</th>
+                        <th scope="col">Domains</th>
+                        <th scope="col">Questions</th>
+                        <th scope="col">Status</th>
+                        <th scope="col">Score</th>
+                        <th scope="col"><span class="visually-hidden">Action</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for attempt in attempts %}
+                        {% set is_expired = attempt.isExpiredAt(now) %}
+                        {#- A closed attempt: its "View" link covers the whole row. An open one: Continue, or save the expired result. -#}
+                        <tr class="attempt-row status-{{ attempt.status.value }}{{ attempt.active ? '' : ' row-link-host' }}">
+                            <td class="max-sm:before:content-['Attempt_']">{{ attempt.id }}</td>
+                            <td class="date" data-label="Started">{{ attempt.startedAt|date('Y-m-d H:i') }}</td>
+                            <td data-label="Mode">{{ attempt.mode.label }}</td>
+                            <td data-label="Domains">{% if attempt.topics is not empty %}<span class="attempt-topics">{{ attempt.topics|map(topic => topic.label)|join(', ') }}</span>{% elseif attempt.mode.picksDomains() %}All{% else %}–{% endif %}{% if attempt.skipsDoubted %} <span class="doubt-rule text-muted">· doubted questions skipped</span>{% endif %}</td>
+                            <td data-label="Questions">{{ attempt.length }}</td>
+                            {#- An open timed exam past its deadline is expired already; the next start or "Save expired result" stores it. -#}
+                            <td data-label="Status">{% if is_expired %}Expired (not saved yet){% else %}{{ attempt.status.label }}{% endif %}</td>
+                            {#- An open attempt shows no score: in an exam, a running score would tell each verdict. An abandoned one does not count. -#}
+                            <td class="attempt-score font-semibold" data-label="Score">{% if attempt.gradedClose %}{% include 'attempts/_score.html.twig' with {attempt: attempt} only %}{% else %}–{% endif %}</td>
+                            <td class="attempt-action whitespace-nowrap max-sm:pt-2 sm:text-right">
+                                {% if not attempt.active %}
+                                    <a class="row-link" href="{{ path('app_attempt_show', {id: attempt.id}) }}">View<span class="visually-hidden"> attempt {{ attempt.id }}</span></a>
+                                {% elseif is_expired %}
+                                    <form method="post" action="{{ path('app_quiz_save_expired') }}">
+                                        <input type="hidden" name="_token" value="{{ csrf_token('quiz-save-expired') }}">
+                                        <input type="hidden" name="active_attempt_id" value="{{ attempt.id }}">
+                                        <button type="submit" class="btn btn-primary w-full sm:w-auto">Save result</button>
+                                    </form>
+                                {% else %}
+                                    <form method="post" action="{{ path('app_quiz_resume') }}">
+                                        <input type="hidden" name="_token" value="{{ csrf_token('quiz-resume') }}">
+                                        <button type="submit" class="btn btn-primary w-full sm:w-auto">Continue</button>
+                                    </form>
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% endif %}
+{% endblock %}

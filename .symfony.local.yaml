@@ -1,0 +1,8 @@
+# The Symfony CLI web server ("symfony serve"); see https://symfony.com/doc/current/setup/symfony_cli.html
+# The one worker rebuilds the Tailwind CSS whenever a template or assets/styles/app.css changes. tools/fetch-tailwind
+# checks the sha256 of the pinned binary first (and downloads it on the first run).
+workers:
+    tailwind:
+        cmd: ['sh', '-c', 'tools/fetch-tailwind && exec symfony console tailwind:build --watch']
+http:
+    use_gzip: true

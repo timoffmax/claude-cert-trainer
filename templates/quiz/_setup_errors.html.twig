@@ -1,0 +1,7 @@
+{#- The server's errors of the given fields (QuizSetupParser::FIELD_*); tabindex lets the wizard move the focus to the
+    first one after a 422 answer. -#}
+{% for field in fields %}
+    {% for error in errors[field] ?? [] %}
+        <p class="setup-error alert alert-error" role="alert" tabindex="-1" data-wizard-server-error>{{ error }}</p>
+    {% endfor %}
+{% endfor %}

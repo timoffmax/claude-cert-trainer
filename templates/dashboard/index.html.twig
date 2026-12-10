@@ -1,0 +1,190 @@
+{% extends 'base.html.twig' %}
+{% import 'stats/_charts.html.twig' as charts %}
+
+{% block title %}Dashboard{% endblock %}
+
+{% block body %}
+    <h1>Dashboard</h1>
+
+    {% set expired_attempt = (session_attempt ?? open_attempt) %}
+    {#- While a quiz is open, its Continue or Resume is the one primary button; the starts below close it. -#}
+    {% set has_open_quiz = (expired_attempt and (not expired_attempt.isExpiredAt(now))) %}
+    {% set start_class = has_open_quiz ? 'btn-secondary' : 'btn-primary' %}
+    {% if expired_attempt and expired_attempt.isExpiredAt(now) %}
+        {#- The timer could not post (the tab closed): the result waits for this POST, or for the next start. -#}
+        <section class="card active-attempt expired-attempt border-error-text">
+            <h2>Time is up</h2>
+            <p class="text-muted">
+                {{ expired_attempt.mode.label }} · {{ expired_attempt.length }} questions
+                · ended {{ expired_attempt.deadlineAt|date('Y-m-d H:i') }} UTC. Only the answers saved in time count.
+            </p>
+            <form method="post" action="{{ path('app_quiz_save_expired') }}">
+                <input type="hidden" name="_token" value="{{ csrf_token('quiz-save-expired') }}">
+                <input type="hidden" name="active_attempt_id" value="{{ expired_attempt.id }}">
+                <button type="submit" class="btn btn-primary w-full sm:w-auto">Save expired result</button>
+            </form>
+        </section>
+    {% elseif session_attempt %}
+        <section class="card active-attempt border-accent">
+            <h2>Quiz in progress</h2>
+            <p class="text-muted">
+                {{ session_attempt.mode.label }} {% include 'attempts/_topics.html.twig' with {attempt: session_attempt} only %}
+                · {{ session_attempt.length }} questions · started {{ session_attempt.startedAt|date('Y-m-d H:i') }} UTC
+                {% if session_attempt.deadlineAt %}
+                    · <span class="time-left font-semibold text-text tabular-nums">{% include 'quiz/_time_left.html.twig' with {seconds: session_attempt.secondsLeftAt(now)} only %} left</span>
+                {% endif %}
+            </p>
+            <div class="actions flex flex-col gap-3 sm:flex-row sm:items-center">
+                <a class="btn btn-primary" href="{{ path('app_quiz_question', {position: session_attempt.firstOpenPosition}) }}">Continue</a>
+                <form method="post" action="{{ path('app_quiz_abandon') }}">
+                    <input type="hidden" name="_token" value="{{ csrf_token('quiz-abandon') }}">
+                    <input type="hidden" name="active_attempt_id" value="{{ session_attempt.id }}">
+                    <button type="submit" class="btn btn-danger w-full sm:w-auto">Abandon</button>
+                </form>
+            </div>
+            <p class="start-warning hint mb-0">{% include 'quiz/_new_start_effect.html.twig' with {attempt: session_attempt, starter: 'a new one'} only %}</p>
+        </section>
+    {% elseif open_attempt %}
+        <section class="card active-attempt border-accent">
+            <h2>Open quiz</h2>
+            <p class="text-muted">
+                {{ open_attempt.mode.label }} {% include 'attempts/_topics.html.twig' with {attempt: open_attempt} only %}
+                · {{ open_attempt.length }} questions · started {{ open_attempt.startedAt|date('Y-m-d H:i') }} UTC
+            </p>
+            <form method="post" action="{{ path('app_quiz_resume') }}">
+                <input type="hidden" name="_token" value="{{ csrf_token('quiz-resume') }}">
+                <button type="submit" class="btn btn-primary w-full sm:w-auto">Resume</button>
+            </form>
+            <p class="start-warning hint mb-0">{% include 'quiz/_new_start_effect.html.twig' with {attempt: open_attempt, starter: 'a new one'} only %}</p>
+        </section>
+    {% endif %}
+
+    {#- The one recommended action; NextStepChooser holds the order of the rules. Every button is a POST that exists. -#}
+    <section class="card next-step next-step-{{ next_step.kind.value }}">
+        <h2>Next step</h2>
+        {% if next_step.kind.value == 'welcome' %}
+            <p class="next-step-text">Welcome. Answer a few questions first: your progress and the next steps show here after your first finished quiz.</p>
+            {% include 'dashboard/_training_start.html.twig' with {fields: training_fields, length: training_length, button_class: start_class} only %}
+        {% elseif next_step.kind.value == 'review' %}
+            <p class="next-step-text">{{ next_step.count }} {{ next_step.count == 1 ? 'question is' : 'questions are' }} due for review. A run asks up to {{ review_length }}, the most overdue first.</p>
+            {#- The button names what one run asks: the due count holds one question per text and is cut to the run's length. -#}
+            {% set run_count = min(next_step.count, review_length) %}
+            <form class="next-step-form" method="post" action="{{ path('app_review_start') }}">
+                <input type="hidden" name="_token" value="{{ csrf_token('review-start') }}">
+                <button type="submit" class="btn {{ start_class }} w-full sm:w-auto">Review {{ run_count }} due {{ run_count == 1 ? 'question' : 'questions' }}</button>
+            </form>
+        {% elseif next_step.kind.value == 'drill' %}
+            <p class="next-step-text">You have {{ next_step.count }} weak {{ next_step.count == 1 ? 'question' : 'questions' }}: the last answer was wrong, or too few right answers followed it. A drill asks up to {{ drill_length }}.</p>
+            {#- The weak count, cut to the drill's length; the drill gives a duplicate text one place, so it can ask fewer. -#}
+            {% set run_count = min(next_step.count, drill_length) %}
+            <form class="next-step-form" method="post" action="{{ path('app_drill') }}">
+                <input type="hidden" name="_token" value="{{ csrf_token('drill-start') }}">
+                <button type="submit" class="btn {{ start_class }} w-full sm:w-auto">Drill {{ run_count }} weak {{ run_count == 1 ? 'question' : 'questions' }}</button>
+            </form>
+        {% elseif next_step.kind.value == 'timed-exam' %}
+            <p class="next-step-text">No review is due and no question is weak. Take the timed exam: you saw at least {{ exam_min_seen }} questions, and either every domain with enough answers is ready and your last timed exam was not below the pass line, or you closed no timed exam in the last {{ exam_pause_days }} days.</p>
+            {% include 'quiz/_timed_start.html.twig' with {length: timed_exam_length, minutes: timed_exam_minutes, button_class: start_class} only %}
+        {% else %}
+            <p class="next-step-text">No review is due and no question is weak. Train on new questions: training asks the questions you did not answer yet first.{% if summary.seenCount < exam_min_seen %} The dashboard does not suggest the timed exam before you saw {{ exam_min_seen }} questions.{% endif %}</p>
+            {% include 'dashboard/_training_start.html.twig' with {fields: training_fields, length: training_length, button_class: start_class} only %}
+        {% endif %}
+    </section>
+
+    {% if summary.hasScoredAnswer %}
+        <section class="progress-row mb-4" aria-label="Progress">
+            <dl class="m-0 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+                <div class="progress-tile progress-exam card mb-0">
+                    <dt class="hint mt-0">Last timed exam</dt>
+                    <dd class="m-0 text-xl font-semibold tabular-nums">
+                        {%- if summary.lastExam -%}
+                            <a href="{{ path('app_attempt_show', {id: summary.lastExam.attemptId}) }}">{{ summary.lastExam.accuracy.percent }}%</a>
+                        {%- else -%}
+                            –
+                        {%- endif -%}
+                    </dd>
+                    <dd class="hint m-0">pass line {{ pass_mark }}% (an estimate)</dd>
+                </div>
+                <div class="progress-tile progress-recent card mb-0">
+                    <dt class="hint mt-0">Last {{ recent_days }} days</dt>
+                    <dd class="m-0 text-xl font-semibold tabular-nums">{% if summary.recent.percent is null %}–{% else %}{{ summary.recent.percent }}%{% endif %}</dd>
+                    <dd class="hint m-0">{{ summary.recent.correct }}/{{ summary.recent.total }} answers right</dd>
+                </div>
+                <div class="progress-tile progress-seen card mb-0">
+                    <dt class="hint mt-0">Questions seen</dt>
+                    <dd class="m-0 text-xl font-semibold tabular-nums">{{ summary.seenCount }}/{{ summary.poolCount }}</dd>
+                    <dd class="hint m-0">with a scored answer</dd>
+                </div>
+                <div class="progress-tile progress-weak card mb-0">
+                    <dt class="hint mt-0">Weak questions</dt>
+                    <dd class="m-0 text-xl font-semibold tabular-nums">{{ summary.weakCount }}</dd>
+                    <dd class="hint m-0"><a class="tap-link" href="{{ path('app_weak') }}">Weak list</a></dd>
+                </div>
+                <div class="progress-tile progress-due card mb-0">
+                    <dt class="hint mt-0">Reviews due</dt>
+                    <dd class="m-0 text-xl font-semibold tabular-nums">{{ summary.dueCount }}</dd>
+                    <dd class="hint m-0"><a class="tap-link" href="{{ path('app_review') }}">Review page</a></dd>
+                </div>
+            </dl>
+        </section>
+
+        <section class="card weakest-topics">
+            <h2>Weakest domains</h2>
+            <p class="hint">
+                By the latest answer of each question, for the domains with at least {{ min_questions }} questions answered.
+                An estimate: the real exam passes at {{ pass_score }} of {{ score_scale }} on a scaled score and publishes no percent; the app compares your share of right answers with {{ pass_mark }}%. Practise starts {{ training_length }} training questions of the domain.
+            </p>
+            {% if weakest_topics is empty %}
+                <p class="placeholder mb-0">No domain has {{ min_questions }} answered questions yet.</p>
+            {% else %}
+                <table class="stats-table data-table stack-table flat-stack">
+                    <thead>
+                        <tr>
+                            <th scope="col">Domain</th>
+                            <th scope="col">Latest answer</th>
+                            <th scope="col">Readiness</th>
+                            <th scope="col">Seen</th>
+                            <th scope="col"><span class="visually-hidden">Action</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in weakest_topics %}
+                            <tr class="weakest-topic weakest-{{ row.topic.value }}">
+                                <th scope="row">{{ row.topic.label }}</th>
+                                <td class="latest whitespace-nowrap" data-label="Latest answer">{{ charts.accuracy(row.latest) }}</td>
+                                <td class="whitespace-nowrap" data-label="Readiness">{% include 'stats/_readiness.html.twig' with {state: row.state} only %}</td>
+                                <td class="whitespace-nowrap" data-label="Seen">{{ row.seenCount }}/{{ row.poolCount }}</td>
+                                <td class="topic-action">
+                                    <form class="topic-practise" method="post" action="{{ path('app_quiz_practise') }}">
+                                        <input type="hidden" name="_token" value="{{ csrf_token('quiz-practise') }}">
+                                        <input type="hidden" name="topic" value="{{ row.topic.value }}">
+                                        <button type="submit" class="btn btn-secondary">Practise<span class="visually-hidden"> {{ row.topic.label }}</span></button>
+                                    </form>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            {% endif %}
+        </section>
+    {% endif %}
+
+    <div class="start-cards grid gap-4 sm:grid-cols-2">
+        <section class="card mb-0 flex flex-col">
+            <h2>Practice</h2>
+            <p class="hint mt-0 flex-1">Pick the mode, the domains and the length. Training shows the verdict after each answer.</p>
+            <a class="btn btn-secondary" href="{{ path('app_quiz_new') }}">New quiz</a>
+        </section>
+        <section class="card mb-0 flex flex-col">
+            <h2>Exam simulation</h2>
+            <p class="hint mt-0 flex-1">{{ timed_exam_length }} questions against the clock ({{ timed_exam_minutes }} minutes), the length and the time of the real exam, drawn from every domain by the exam weights.</p>
+            {% include 'quiz/_timed_start.html.twig' with {length: timed_exam_length, minutes: timed_exam_minutes, button_class: 'btn-secondary'} only %}
+        </section>
+    </div>
+
+    <nav class="mt-4 flex flex-wrap gap-x-4" aria-label="More">
+        <a class="tap-link" href="{{ path('app_attempts') }}">Past attempts</a>
+        <a class="tap-link" href="{{ path('app_stats') }}">Stats</a>
+        <a class="tap-link" href="{{ path('app_review') }}">Review</a>
+        <a class="tap-link" href="{{ path('app_weak') }}">Weak questions</a>
+    </nav>
+{% endblock %}

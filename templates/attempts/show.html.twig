@@ -1,0 +1,140 @@
+{% extends 'base.html.twig' %}
+
+{% import 'stats/_charts.html.twig' as charts %}
+
+{% block title %}Attempt {{ attempt.id }}{% endblock %}
+
+{% block body %}
+    <h1>Attempt {{ attempt.id }}</h1>
+
+    <section class="card">
+        <dl class="attempt-summary summary-list">
+            <dt>Mode</dt><dd>{{ attempt.mode.label }}</dd>
+            <dt>Domains</dt><dd><span class="attempt-topics">{% if attempt.topics is not empty %}{{ attempt.topics|map(topic => topic.label)|join(', ') }}{% elseif attempt.mode.picksDomains() %}All{% else %}–{% endif %}</span>{% if attempt.skipsDoubted %} <span class="doubt-rule">· doubted questions skipped</span>{% endif %}</dd>
+            <dt>Started</dt><dd>{{ attempt.startedAt|date('Y-m-d H:i') }} UTC</dd>
+            {% if attempt.finishedAt %}
+                <dt>Ended</dt><dd>{{ attempt.finishedAt|date('Y-m-d H:i') }} UTC</dd>
+            {% endif %}
+            <dt>Status</dt><dd>{{ attempt.status.label }}</dd>
+            {% if attempt.secondsAllowed is not null and attempt.secondsUsed is not null %}
+                <dt>Time used</dt><dd class="attempt-time">{{ attempt.secondsUsed // 60 }} min {{ attempt.secondsUsed % 60 }} s of {{ attempt.secondsAllowed // 60 }} min</dd>
+            {% endif %}
+            <dt>Score</dt><dd class="attempt-score text-lg font-bold">{% if attempt.gradedClose %}{% include 'attempts/_score.html.twig' with {attempt: attempt} only %}{% else %}–{% endif %}</dd>
+        </dl>
+
+        {#- An abandoned attempt does not count: no verdict from its few answers. -#}
+        {% if attempt.mode.isExamRun() and attempt.gradedClose and attempt.percent is not null %}
+            {% set is_passing = attempt.percent >= pass_mark_percent %}
+            <p class="pass-line mb-0 rounded-xl border-2 px-4 py-2 font-semibold {{ is_passing ? 'border-correct-line bg-correct-bg text-correct-text' : 'border-error-text bg-error-bg text-error-text' }}">
+                <span aria-hidden="true">{{ is_passing ? '✓' : '✗' }} </span>Pass line {{ pass_mark_percent }}% (an estimate of the real exam's {{ pass_score }} of {{ score_scale }}):
+                {{ is_passing ? 'at or above the line' : 'below the line' }}.
+            </p>
+        {% endif %}
+    </section>
+
+    {% if debrief %}
+        <section class="debrief card" aria-labelledby="debrief-title">
+            <h2 id="debrief-title">Debrief</h2>
+            <ul class="verdict-counts m-0 flex list-none flex-wrap gap-2 p-0">
+                <li class="count-chip verdict-correct"><span class="verdict-symbol" aria-hidden="true">✓</span><strong class="count-right">{{ debrief.correctCount }}</strong> right</li>
+                <li class="count-chip verdict-wrong"><span class="verdict-symbol" aria-hidden="true">✗</span><strong class="count-wrong">{{ debrief.wrongCount }}</strong> wrong</li>
+                <li class="count-chip verdict-unanswered"><span class="verdict-symbol" aria-hidden="true">–</span><strong class="count-unanswered">{{ debrief.unansweredCount }}</strong> not answered</li>
+                <li class="count-chip"><strong class="count-not-scored">{{ debrief.notScoredCount }}</strong> not scored</li>
+            </ul>
+
+            {% if debrief.topics is not empty %}
+                <h3 class="mt-5">Score per domain</h3>
+                <p class="hint">The domains of this attempt, the lowest score first. Only scored questions count.</p>
+                <table class="debrief-topics data-table">
+                    <thead>
+                        <tr>
+                            <th scope="col">Domain</th>
+                            <th scope="col">Correct</th>
+                            <th scope="col" class="max-sm:hidden"><span class="visually-hidden">Score bar</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in debrief.topics %}
+                            <tr class="debrief-topic topic-{{ row.topic.value }}">
+                                <th scope="row">{{ row.topic.label }}</th>
+                                <td class="topic-score whitespace-nowrap">{{ charts.accuracy(row.accuracy) }}</td>
+                                <td class="w-40 max-sm:hidden">{{ charts.bar(row.accuracy.percent, pass_mark_percent) }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            {% endif %}
+
+            {% set mistake_count = debrief.mistakeCount %}
+            {% if mistake_count > 0 %}
+                <h3 class="mt-5">Next</h3>
+                {% if open_attempt and (not open_attempt.isExpiredAt(now)) and (retry_count > 0 or practice_topic) %}
+                    <p class="alert alert-notice start-warning">
+                        A quiz is still open (started {{ open_attempt.startedAt|date('Y-m-d H:i') }} UTC). {% include 'quiz/_new_start_effect.html.twig' with {attempt: open_attempt, starter: 'a new one'} only %}
+                    </p>
+                {% endif %}
+                <div class="debrief-actions flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+                    {% if retry_count > 0 %}
+                        <form class="retry-form" method="post" action="{{ path('app_attempt_retry', {id: attempt.id}) }}">
+                            <input type="hidden" name="_token" value="{{ csrf_token('attempt-retry') }}">
+                            <button type="submit" class="btn btn-primary w-full">Retry the {{ retry_count }} {{ retry_count == 1 ? 'mistake' : 'mistakes' }}</button>
+                        </form>
+                    {% endif %}
+                    {% if practice_topic %}
+                        <form class="topic-practise" method="post" action="{{ path('app_quiz_practise') }}">
+                            <input type="hidden" name="_token" value="{{ csrf_token('quiz-practise') }}">
+                            <input type="hidden" name="topic" value="{{ practice_topic.value }}">
+                            <button type="submit" class="btn btn-secondary w-full">Practise {{ practice_topic.label }}</button>
+                        </form>
+                    {% endif %}
+                </div>
+                <p class="hint mb-0">
+                    {% if retry_count > 0 %}The retry is a drill over the mistakes of this attempt, not over your weak questions: it asks the scored questions that you got wrong or did not answer, with the feedback after each answer.{% endif %}
+                    {% if retry_count == 0 %}
+                        <span class="retry-left-out">No retry: {{ mistake_count == 1 ? 'the mistake of this attempt is' : 'the ' ~ mistake_count ~ ' mistakes of this attempt are' }} retired, and a retired question is not asked again.</span>
+                    {% elseif retry_count < mistake_count %}
+                        <span class="retry-left-out">The retry leaves out {{ mistake_count - retry_count }} of the {{ mistake_count }} mistakes: a retired question is not asked again.</span>
+                    {% endif %}
+                    {% if practice_topic %}Practise starts {{ practice_length }} training questions of {{ practice_topic.label }}: the weakest domain of this attempt that has a question to ask.{% endif %}
+                </p>
+            {% endif %}
+        </section>
+    {% endif %}
+
+    <section class="review-nav card" aria-labelledby="review-nav-title">
+        <h2 id="review-nav-title">Questions</h2>
+        <nav class="review-filter flex flex-wrap gap-2" aria-label="Show">
+            {% for option in filters %}
+                {% set option_count = items|filter(item => option.keeps(item.verdict, item.isFlagged, item.wasScored))|length %}
+                <a class="filter-link btn btn-secondary filter-{{ option.value }}" href="{{ path('app_attempt_show', {id: attempt.id, show: option.value}) }}"{% if option == filter %} aria-current="true"{% endif %}>{{ option.label }} ({{ option_count }})</a>
+            {% endfor %}
+        </nav>
+        {#- One cell per question: the colour, the symbol and the hidden text name the verdict. A question that the
+            filter hides opens in the "all" view. -#}
+        <nav class="jump-grid mt-4 grid grid-cols-[repeat(auto-fill,minmax(3.25rem,1fr))] gap-1.5" aria-label="Jump to a question">
+            {% for item in items %}
+                {% set is_shown = filter.keeps(item.verdict, item.isFlagged, item.wasScored) %}
+                {% set cell_url = (is_shown ? '' : path('app_attempt_show', {id: attempt.id})) ~ '#item-' ~ item.position %}
+                <a class="jump-cell grid-cell verdict-{{ item.verdict.value }}{{ item.isFlagged ? ' is-flagged' }}" href="{{ cell_url }}">{{ item.position }}
+                    {%- if item.verdict.symbol %}<span class="cell-verdict" aria-hidden="true">{{ item.verdict.symbol }}</span>{% endif -%}
+                    {%- if item.isFlagged %}<span class="cell-flag" aria-hidden="true">⚑</span>{% endif -%}
+                    <span class="visually-hidden">, {{ item.verdict.label }}{% if item.isFlagged %}, flagged{% endif %}</span>
+                </a>
+            {% endfor %}
+        </nav>
+        <ul class="grid-legend mt-4 mb-0 flex list-none flex-wrap gap-x-4 gap-y-2 p-0 text-sm text-muted" aria-label="Legend">
+            <li class="flex items-center gap-2"><span class="legend-cell jump-cell grid-cell verdict-correct" aria-hidden="true">✓</span>Correct</li>
+            <li class="flex items-center gap-2"><span class="legend-cell jump-cell grid-cell verdict-wrong" aria-hidden="true">✗</span>Wrong</li>
+            <li class="flex items-center gap-2"><span class="legend-cell jump-cell grid-cell verdict-not_known" aria-hidden="true">?</span>Not known</li>
+            <li class="flex items-center gap-2"><span class="legend-cell jump-cell grid-cell verdict-unanswered" aria-hidden="true">–</span>Not answered</li>
+            <li class="flex items-center gap-2"><span class="legend-cell jump-cell grid-cell is-flagged" aria-hidden="true"><span class="cell-flag">⚑</span></span>Flagged</li>
+        </ul>
+    </section>
+
+    {% set shown_items = items|filter(item => filter.keeps(item.verdict, item.isFlagged, item.wasScored)) %}
+    {% for item in shown_items %}
+        {% include 'quiz/_item.html.twig' with {item: item} only %}
+    {% else %}
+        <p class="placeholder no-shown-item">No question matches this view. <a class="tap-link" href="{{ path('app_attempt_show', {id: attempt.id}) }}">Show all</a>.</p>
+    {% endfor %}
+{% endblock %}

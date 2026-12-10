@@ -1,0 +1,14 @@
+{#- Form field helpers: the aria attributes of a field (its hint, and its error when it has one) and the error line. -#}
+{%- macro field_aria(errors, field, has_hint = false) -%}
+    {%- set described_by = [] -%}
+    {%- if errors[field] is defined -%}{%- set described_by = described_by|merge(["#{field}-error"]) -%}{%- endif -%}
+    {%- if has_hint -%}{%- set described_by = described_by|merge(["#{field}-hint"]) -%}{%- endif -%}
+    {%- if errors[field] is defined %} aria-invalid="true"{% endif -%}
+    {%- if described_by is not empty %} aria-describedby="{{ described_by|join(' ') }}"{% endif -%}
+{%- endmacro -%}
+
+{%- macro field_error(errors, field) -%}
+    {% if errors[field] is defined %}
+        <p class="alert-error field-error" id="{{ field }}-error" role="alert"><span aria-hidden="true">✗ </span>{{ errors[field] }}</p>
+    {% endif %}
+{%- endmacro -%}

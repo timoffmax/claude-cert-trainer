@@ -1,0 +1,115 @@
+#!/bin/sh
+# Download the pinned Tailwind CSS standalone binary and check it against deploy/tailwind.sha256sums (the sha256
+# digests of the release assets, compared with the release's sha256sums.txt when they were pinned). Run it before
+# every tailwind:build: it checks the digest of a file that is already there too, and downloads it again when the
+# digest differs. A download with another digest is deleted, and the script stops.
+#
+#   tools/fetch-tailwind                            the binary for this computer, to tools/tailwindcss
+#   tools/fetch-tailwind ASSET OUTPUT               one asset (for example tailwindcss-linux-arm64) to OUTPUT
+#   tools/fetch-tailwind --asset                    print the asset name for this computer
+set -eu
+
+YES=1
+NO=0
+VERSION=v4.3.5
+BASE_URL="https://github.com/tailwindlabs/tailwindcss/releases/download/$VERSION"
+TOOLS="$(cd "$(dirname "$0")" && pwd)"
+SUMS="$TOOLS/../deploy/tailwind.sha256sums"
+
+die() {
+  printf 'fetch-tailwind: %s\n' "$1" >&2
+  exit 1
+}
+
+local_asset() {
+  system="$(uname -s)"
+  machine="$(uname -m)"
+  asset=""
+
+  case "$system/$machine" in
+    Linux/x86_64 | Linux/amd64) asset=tailwindcss-linux-x64 ;;
+    Linux/aarch64 | Linux/arm64) asset=tailwindcss-linux-arm64 ;;
+    Darwin/arm64) asset=tailwindcss-macos-arm64 ;;
+  esac
+
+  if [ "Linux" = "$system" ] && is_musl; then
+    system="Linux (musl)"
+    asset=""
+  fi
+
+  if [ -z "$asset" ]; then
+    die "no pinned Tailwind CSS $VERSION binary for $system/$machine: $SUMS has Linux x86_64 and aarch64 (glibc only), and macOS arm64"
+  fi
+
+  printf '%s\n' "$asset"
+}
+
+is_musl() {
+  # is_musl: true when the C library in use is musl (Alpine, for example); a glibc host with the musl package
+  # installed reports glibc through getconf or ldd, so it is no musl host. Only the glibc Linux binaries are pinned.
+  glibc="$NO"
+  musl="$NO"
+  getconf GNU_LIBC_VERSION >/dev/null 2>&1 && glibc="$YES"
+  ldd --version 2>&1 | grep -qiE 'glibc|gnu libc' && glibc="$YES"
+  { ldd --version 2>&1 | grep -q musl || ls /lib/ld-musl-* >/dev/null 2>&1; } && musl="$YES"
+  [ "$NO" = "$glibc" ] && [ "$YES" = "$musl" ]
+}
+
+expected_sum() {
+  # expected_sum ASSET: the pinned digest, or nothing.
+  awk -v asset="$1" '$2 == asset { print $1 }' "$SUMS"
+}
+
+fetch() {
+  # fetch ASSET OUTPUT: downloads ASSET only when OUTPUT is missing or has another digest.
+  expected="$(expected_sum "$1")"
+
+  if [ -z "$expected" ]; then
+    die "$SUMS has no digest for $1"
+  fi
+
+  current=""
+
+  if [ -f "$2" ]; then
+    current="$("$TOOLS/sha256" "$2")"
+  fi
+
+  if [ "$current" = "$expected" ]; then
+    chmod 755 "$2"
+    printf '%s is up to date (%s, sha256 ok)\n' "$2" "$1" >&2
+  fi
+
+  if [ "$current" != "$expected" ]; then
+    download "$1" "$2" "$expected"
+  fi
+}
+
+download() {
+  # download ASSET OUTPUT EXPECTED_SHA256
+  directory="$(dirname "$2")"
+  mkdir -p "$directory"
+  partial="$2.download"
+  rm -f "$partial"
+  printf 'download %s/%s\n' "$BASE_URL" "$1" >&2
+  curl -fL --proto '=https' --tlsv1.2 --retry 3 -o "$partial" "$BASE_URL/$1"
+  actual="$("$TOOLS/sha256" "$partial")"
+
+  if [ "$actual" != "$3" ]; then
+    rm -f "$partial"
+    die "$1 has sha256 $actual, the pinned digest is $3: deleted"
+  fi
+
+  chmod 755 "$partial"
+  mv -f "$partial" "$2"
+  printf 'wrote %s (%s, sha256 ok)\n' "$2" "$1" >&2
+}
+
+case "$#/${1:-}" in
+  0/)
+    asset="$(local_asset)"
+    fetch "$asset" "$TOOLS/tailwindcss"
+    ;;
+  1/--asset) local_asset ;;
+  2/*) fetch "$1" "$2" ;;
+  *) sed -n '2,9p' "$0"; exit 2 ;;
+esac

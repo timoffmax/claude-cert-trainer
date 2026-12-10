@@ -1,0 +1,33 @@
+#!/bin/sh
+# Read the itemized output of an rsync dry run on stdin (bin/deploy) and print each deletion that stops a deploy
+# without --allow-deleting: every deletion but the files under app/public/assets/. Those are the content-hashed
+# AssetMapper files of an earlier build, which every CSS or JS change replaces. A grep error (status 2 or more) stops
+# the script with that status, so bin/deploy stops too; only grep's "no match" (status 1) is a success.
+set -eu
+
+DELETION='^\*deleting '
+OLD_ASSET='^\*deleting +app/public/assets/.'
+NO_MATCH=1
+
+matching() {
+  # matching GREP_ARGS...: grep, with "no match" as a success.
+  status=0
+  grep "$@" || status=$?
+
+  if [ "$NO_MATCH" -eq "$status" ]; then
+    status=0
+  fi
+
+  return "$status"
+}
+
+deletions="$(matching -E "$DELETION")"
+blocking=""
+
+if [ -n "$deletions" ]; then
+  blocking="$(printf '%s\n' "$deletions" | matching -Ev "$OLD_ASSET")"
+fi
+
+if [ -n "$blocking" ]; then
+  printf '%s\n' "$blocking"
+fi

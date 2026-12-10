@@ -1,0 +1,51 @@
+# yaml-language-server: $schema=../vendor/symfony/dependency-injection/Loader/schema/services.schema.json
+
+# This file is the entry point to configure your own services.
+# Files in the packages/ subdirectory configure your dependencies.
+# See also https://symfony.com/doc/current/service_container/import.html
+
+# Put parameters here that don't need to change on each machine where the app is deployed
+# https://symfony.com/doc/current/best_practices.html#use-parameters-for-application-configuration
+parameters:
+    app.banks_dir: '%kernel.project_dir%/banks'
+    # The git-ignored private packs (one sub-folder each); the import skips the folder when it is missing.
+    app.private_banks_dir: '%kernel.project_dir%/banks-private'
+    # app:db:backup writes here unless --dir names another folder.
+    app.backup_dir: '%env(resolve:BACKUP_DIR)%'
+    # The stats group by ISO weeks of this zone; the database stores UTC.
+    app.timezone: '%env(APP_TIMEZONE)%'
+    # 0 turns the sign-up page off (/register answers 404 and the login page has no sign-up link).
+    app.registration_enabled: '%env(bool:REGISTRATION_ENABLED)%'
+    # The windows of the sign-up and "Change password" limits (config/packages/rate_limiter.yaml); their error
+    # messages name them.
+    app.registration_limit_interval: '1 hour'
+    app.password_change_limit_interval: '15 minutes'
+
+services:
+    # default configuration for services in *this* file
+    _defaults:
+        autowire: true      # Automatically injects dependencies in your services.
+        autoconfigure: true # Automatically registers your services as commands, event subscribers, etc.
+
+    # makes classes in src/ available to be used as services
+    # this creates a service per class whose id is the fully-qualified class name
+    App\:
+        resource: '../src/'
+
+    # add more service definitions when explicit configuration is needed
+    # please note that last definitions always *replace* previous ones
+
+when@test:
+    parameters:
+        # The tests never read the private packs of the working copy.
+        app.private_banks_dir: '%kernel.project_dir%/tests/Fixtures/no-private-banks'
+
+    services:
+        # Counts the SQL of a test that asks for it; it stores nothing until a test starts it.
+        App\Tests\Doctrine\QueryLog:
+            public: true
+
+        app.test.query_log_middleware:
+            class: Doctrine\DBAL\Logging\Middleware
+            arguments: ['@App\Tests\Doctrine\QueryLog']
+            tags: ['doctrine.middleware']

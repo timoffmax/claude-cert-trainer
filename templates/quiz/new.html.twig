@@ -1,0 +1,157 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}New quiz{% endblock %}
+
+{#- The wizard script shows one step of the setup form at a time; without it the whole form shows. The server checks
+    every value either way. -#}
+{% block javascripts %}
+    <script src="{{ asset('js/quiz-wizard.js') }}" defer></script>
+{% endblock %}
+
+{% block body %}
+    {% set step_titles = ['How do you want to practise?', 'Which domains?', 'Length and start'] %}
+    {% set step_labels = ['Mode', 'Domains', 'Start'] %}
+    {% set step_count = step_titles|length %}
+    {% set mode_hints = {training: 'The verdict and the explanation after each answer. Questions you have not answered yet are picked first.', exam: 'The verdicts at the end. Questions you have not answered yet are picked first.'} %}
+    {% set ticked_topic_count = topics|filter(topic => topic.value in values.topics)|length %}
+    {% set summary_rows = [{key: 'mode', label: 'Mode', step: 1}, {key: 'topics', label: 'Domains', step: 2}, {key: 'length', label: 'Length', step: 3}, {key: 'doubted', label: 'Doubted questions', step: 3}] %}
+
+    <h1>New quiz</h1>
+
+    {% if open_attempt and open_attempt.isExpiredAt(now) %}
+        <p class="alert alert-notice">
+            A timed exam ran out of time at {{ open_attempt.deadlineAt|date('Y-m-d H:i') }} UTC. Starting a new quiz saves its result first.
+        </p>
+    {% elseif open_attempt %}
+        <p class="alert alert-notice">
+            A quiz is still open (started {{ open_attempt.startedAt|date('Y-m-d H:i') }} UTC). {% include 'quiz/_new_start_effect.html.twig' with {attempt: open_attempt, starter: 'a new one'} only %}
+        </p>
+    {% endif %}
+
+    {#- One form and one POST. first_step (the first step with an error, else the summary of the user's last setup or of a
+        "?topic=" link, else step 1) marks its step is-current-step, so the first paint under html.js-loading shows only that step; the
+        script opens it too and adds is-wizard. -#}
+    <form class="setup-form grid gap-4" method="post" action="{{ path('app_quiz_start') }}" data-wizard data-wizard-first-step="{{ first_step }}">
+        <input type="hidden" name="_token" value="{{ csrf_token('quiz-start') }}">
+
+        {#- A done step is a link back to it; the script adds its href and the state text. -#}
+        <ol class="wizard-only wizard-steps" aria-label="Steps">
+            {% for label in step_labels %}
+                <li class="wizard-steps-item" data-wizard-indicator-item><a class="wizard-steps-link" data-wizard-goto="{{ loop.index }}" data-wizard-indicator-link>{{ label }}</a> <span class="wizard-steps-state" data-wizard-indicator-state></span></li>
+            {% endfor %}
+        </ol>
+
+        <section class="wizard-step{% if 1 == first_step %} is-current-step{% endif %}" id="setup-step-1" data-wizard-step aria-labelledby="setup-step-1-title">
+            <h2 class="wizard-step-title" id="setup-step-1-title" tabindex="-1" data-wizard-heading><span class="visually-hidden">Step 1 of {{ step_count }}: </span>{{ step_titles[0] }}</h2>
+            <fieldset class="card mb-0" data-wizard-required="{{ constant('App\\Quiz\\QuizSetupParser::ERROR_MODE') }}" aria-describedby="setup-mode-error">
+                <legend class="visually-hidden">{{ step_labels[0] }}</legend>
+                {% include 'quiz/_setup_errors.html.twig' with {errors: errors, fields: ['mode']} only %}
+                <p class="field-error wizard-error mb-3" id="setup-mode-error" data-wizard-group-error role="alert" hidden></p>
+                <div class="grid gap-2 sm:grid-cols-2">
+                    {% for mode in modes %}
+                        <label class="option">
+                            <input type="radio" name="mode" value="{{ mode.value }}" data-label="{{ mode.label }}" data-long-length="{{ mode.value in long_default_modes ? 'true' : 'false' }}" data-skips-doubted="{{ mode.value in skip_doubted_modes ? 'true' : 'false' }}"{% if values.mode == mode.value %} checked{% endif %}>
+                            <span class="option-text"><span class="option-title">{{ mode.label }}</span> <span class="option-hint">{{ mode_hints[mode.value] }}</span></span>
+                        </label>
+                    {% endfor %}
+                </div>
+            </fieldset>
+        </section>
+
+        {#- Optional: no ticked domain takes every domain, by the exam weights. The script keeps the count in the title. -#}
+        <section class="wizard-step{% if 2 == first_step %} is-current-step{% endif %}" id="setup-step-2" data-wizard-step aria-labelledby="setup-step-2-title">
+            <h2 class="wizard-step-title" id="setup-step-2-title" tabindex="-1" data-wizard-heading><span class="visually-hidden">Step 2 of {{ step_count }}: </span>{{ step_titles[1] }}</h2>
+            <fieldset class="topic-picker card mb-0" data-wizard-topics aria-describedby="setup-topics-hint">
+                <legend class="float-left mb-2 w-full font-medium">Exam domains <span class="font-normal text-muted" data-wizard-topic-count>({{ ticked_topic_count > 0 ? "#{ticked_topic_count} ticked" : 'optional, all' }})</span></legend>
+                <div class="clear-both">
+                    {% include 'quiz/_setup_errors.html.twig' with {errors: errors, fields: ['topics']} only %}
+                    <p class="hint mt-0" id="setup-topics-hint">Optional. Tick domains to practise only them. No tick takes every domain, in the proportions of the real exam ({{ topics|map(topic => "#{topic.weight}%")|join(', ') }}).</p>
+                    {% for topic in topics %}
+                        <label class="choice">
+                            <input type="checkbox" name="topics[]" value="{{ topic.value }}" data-label="{{ topic.label }}"{% if topic.value in values.topics %} checked{% endif %}>
+                            <span class="min-w-0 flex-1">{{ topic.label }} <span class="text-muted tabular-nums">({{ topic.weight }}%)</span></span>
+                        </label>
+                    {% endfor %}
+                </div>
+            </fieldset>
+        </section>
+
+        <section class="wizard-step{% if 3 == first_step %} is-current-step{% endif %}" id="setup-step-3" data-wizard-step aria-labelledby="setup-step-3-title">
+            <h2 class="wizard-step-title" id="setup-step-3-title" tabindex="-1" data-wizard-heading><span class="visually-hidden">Step 3 of {{ step_count }}: </span>{{ step_titles[2] }}</h2>
+            {% include 'quiz/_setup_errors.html.twig' with {errors: errors, fields: ['setup']} only %}
+            {% if errors.setup is defined %}
+                <p class="hint" data-wizard-setup-hint>{% if values.skip_doubted == skip_doubted_on %}This setup skips the questions the answer check doubts. {% endif %}{% if ticked_topic_count > 0 %}The ticked domains limit the questions. {% endif %}Change the <a href="#setup-step-1" data-wizard-goto="1" data-wizard-return>mode</a> or the <a href="#setup-step-2" data-wizard-goto="2" data-wizard-return>domains</a>.</p>
+            {% endif %}
+            {#- The preset buttons start at the length the server keeps, else at the setup's default (selected_length); until
+                the user picks one (data-length-picked), the script moves the default along with the mode. -#}
+            <fieldset class="card mb-0" data-wizard-required="{{ constant('App\\Quiz\\QuizSetupParser::ERROR_LENGTH') }}" data-wizard-length data-length-picked="{{ is_length_picked ? 'true' : 'false' }}" data-default-length="{{ default_length }}" data-long-default-length="{{ default_long_length }}" aria-describedby="setup-length-error length-hint">
+                {#- A floated legend sits inside the card, not on its border; the errors and the presets clear it. -#}
+                <legend class="float-left mb-2 w-full font-medium">Questions</legend>
+                <div class="clear-both">
+                    {% include 'quiz/_setup_errors.html.twig' with {errors: errors, fields: ['length']} only %}
+                    <p class="field-error wizard-error mb-3" id="setup-length-error" data-wizard-group-error role="alert" hidden></p>
+                    <div class="length-presets">
+                        {% for preset in length_presets %}
+                            <label class="option length-preset">
+                                <input type="radio" name="length" value="{{ preset }}"{% if selected_length == preset %} checked{% endif %}{% if errors.length is defined %} aria-invalid="true"{% endif %}>
+                                <span class="option-title">{{ preset }}</span>
+                            </label>
+                        {% endfor %}
+                    </div>
+                </div>
+                <p class="hint mb-0" id="length-hint">The default: {{ default_long_length }} for an exam, the length of the real exam; else {{ default_length }}. It follows the mode until you pick a length.</p>
+            </fieldset>
+
+            {#- The hidden field posts "off" for an unticked box, so the server tells it from a form without the box (the
+                mode's default). Until the user changes the box, the script moves it along with the mode; without the
+                script the box stays as posted, so the sentence about the default is wizard-only. -#}
+            <div class="card mt-4 mb-0">
+                <input type="hidden" name="skip_doubted" value="{{ skip_doubted_off }}">
+                <label class="choice">
+                    <input type="checkbox" name="skip_doubted" value="{{ skip_doubted_on }}" data-wizard-skip-doubted aria-describedby="skip-doubted-hint"{% if values.skip_doubted == skip_doubted_on %} checked{% endif %}>
+                    <span class="min-w-0 flex-1">Skip questions the answer check doubts</span>
+                </label>
+                <p class="hint mb-0" id="skip-doubted-hint">Leaves out a question whose answer check says "wrong" or "unsure", or has a trust below {{ high_trust_from }}%. A question whose answers a fix replaced stays, and so does a question without a check. <span class="wizard-only">The default: on for an exam, off for training. </span>Your last setup keeps the choice of that quiz.</p>
+            </div>
+
+            <section class="wizard-only card mt-4 mb-0" aria-labelledby="setup-summary-title" data-wizard-summary>
+                <h3 class="mt-0 mb-2" id="setup-summary-title">Your quiz</h3>
+                {% if prefilled_topic %}
+                    <p class="hint mt-0" data-wizard-topic-setup>{{ is_last_setup ? 'The setup of your last quiz' : 'The default setup' }}, with the domain {{ prefilled_topic.label }} only. Change any part, or start it as it is.</p>
+                {% elseif is_last_setup %}
+                    <p class="hint mt-0" data-wizard-last-setup>The setup of your last quiz. Change any part, or start it as it is.</p>
+                {% endif %}
+                <dl class="wizard-summary">
+                    {% for row in summary_rows %}
+                        <div class="wizard-summary-row" data-wizard-summary-row="{{ row.key }}">
+                            <dt class="wizard-summary-key">{{ row.label }}</dt>
+                            <dd class="wizard-summary-value" data-wizard-summary-value="{{ row.key }}"></dd>
+                            {% if row.step < step_count %}
+                                <dd class="wizard-summary-change"><a class="tap-link" href="#setup-step-{{ row.step }}" data-wizard-goto="{{ row.step }}" data-wizard-return>Change<span class="visually-hidden"> {{ row.label|lower }}</span></a></dd>
+                            {% endif %}
+                        </div>
+                    {% endfor %}
+                </dl>
+            </section>
+        </section>
+
+        {#- Phones: the buttons stay at the bottom of the screen, as on the quiz pages. Back and Next need the script;
+            after a summary Change link, Next reads data-return-label and goes back to the summary. -#}
+        <div class="wizard-actions actions sticky bottom-0 z-20 -mx-4 flex gap-3 border-t border-line bg-surface px-4 py-3 sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:px-0">
+            <button type="button" class="btn btn-secondary flex-1 sm:flex-none" data-wizard-back hidden>Back</button>
+            <button type="button" class="btn btn-primary flex-1 sm:flex-none" data-wizard-next data-return-label="Back to summary" hidden>Next</button>
+            <button type="submit" class="btn btn-primary flex-1 sm:flex-none" data-wizard-start>Start</button>
+        </div>
+    </form>
+
+    {#- The timed exam has a fixed setup and its own form, below the wizard and its buttons, so no Enter or tap meant for
+        the wizard starts it. -#}
+    <section class="timed-offer card mt-8 mb-0" aria-labelledby="timed-offer-title">
+        <h2 id="timed-offer-title">Or the timed exam</h2>
+        <p class="hint">{{ timed_exam_length }} questions in {{ timed_exam_minutes }} minutes, the length and the time of the real exam, drawn from every domain by the exam weights. You can go back and flag questions. The verdicts show at the end. It skips the questions the answer check doubts.</p>
+        {% for error in timed_errors %}
+            <p class="alert alert-error" role="alert" tabindex="-1" data-timed-error>{{ error }}</p>
+        {% endfor %}
+        {% include 'quiz/_timed_start.html.twig' with {length: timed_exam_length, minutes: timed_exam_minutes, button_class: 'btn-secondary'} only %}
+    </section>
+{% endblock %}

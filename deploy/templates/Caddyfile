@@ -1,0 +1,59 @@
+# claude-cert-trainer in production: FrankenPHP (Caddy) serves app/public over https on @BIND_ADDRESS@:@PORT@, LAN only.
+# Template: deploy/render-site fills the placeholders from deploy/site.env. install.sh copies the result to
+# <APP_ROOT>/etc/Caddyfile; claude-cert-trainer.service runs "frankenphp run --config etc/Caddyfile --adapter caddyfile".
+# PHP settings: etc/php.d/app.ini (PHP_INI_SCAN_DIR).
+{
+	# No admin API (it would listen on localhost:2019) and no config file written to disk.
+	admin off
+	persist_config off
+	# The certificates come from Caddy's own local CA ("tls internal" below): offline, no ACME and no OCSP. The CA
+	# lives in data/caddy/data/caddy/pki (XDG_DATA_HOME); it never goes into the system trust store, and no redirect
+	# server listens on port 80 (the unit has no capability for it).
+	auto_https disable_redirects
+	skip_install_trust
+	ocsp_stapling off
+	servers {
+		# A plain http request on the https port gets a redirect to https on the same port.
+		listener_wrappers {
+			http_redirect
+			tls
+		}
+		protocols h1
+	}
+	# Classic mode (no worker): each request boots the kernel. Worker mode is a one-line change later.
+	frankenphp {
+		num_threads 4
+	}
+}
+
+# The LAN address plus the TLS_NAMES of the site file, each as https://<name>:@PORT@: Caddy issues a certificate for
+# each. A TLS handshake for any other name (SNI) fails: Caddy has no certificate for it. A request with a known name
+# (or the address) in the handshake but another Host header gets the 421 of the last block.
+@SITE_ADDRESSES@ {
+	# A fixed LAN address (reserve it on the router): the unit's IPAddressAllow= drops everything outside
+	# LAN_CIDR, and this matcher refuses it again in the app layer.
+	bind @BIND_ADDRESS@
+	tls internal
+	@outside not remote_ip @LAN_CIDR@
+	respond @outside 403
+	root * @APP_ROOT@/app/public
+	encode zstd gzip
+	# The app sets the same three headers itself (src/EventListener/SecurityHeadersListener.php). Here "?" sets a
+	# header only when the response has none, so the app's value wins and a static file or the 403 above still gets it.
+	header {
+		-Server
+		?Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+		?X-Content-Type-Options nosniff
+		?Referrer-Policy no-referrer
+	}
+	php_server
+}
+
+# A known name (or the address) in the handshake, but any other Host header: 421 Misdirected Request, without the app
+# and without a Server header.
+# No "tls internal" here: in a block without a host name the adapter refuses it (an automation policy conflict).
+https://:@PORT@ {
+	bind @BIND_ADDRESS@
+	header -Server
+	respond 421
+}

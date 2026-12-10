@@ -1,0 +1,1017 @@
+/* The app's only stylesheet: Tailwind CSS v4, built by "php bin/console tailwind:build" and served through
+   AssetMapper (the CSP allows same-origin styles only: no inline style, no style attribute). Mobile first: the base
+   rules are for a phone of about 360 CSS pixels; sm, md and lg add to them. */
+@import "tailwindcss" source(none);
+
+@source "../../templates";
+@source "../js";
+
+/* Dark utilities ("dark:") match the dark choice, and the OS dark setting unless the light choice is stored. */
+@custom-variant dark {
+    &:where([data-theme="dark"], [data-theme="dark"] *) {
+        @slot;
+    }
+
+    @media (prefers-color-scheme: dark) {
+        &:where(:root:not([data-theme="light"]), :root:not([data-theme="light"]) *) {
+            @slot;
+        }
+    }
+}
+
+/* Colour tokens, light values. Every colour of the app is one of these (the default palette and the default shadows
+   are off; the two shadows below use --color-shadow), and the two dark blocks below override each one;
+   tests/Css/ThemeStylesheetTest.php checks the pairs for WCAG AA contrast. */
+@theme {
+    --color-*: initial;
+    --color-bg: #f6f7fb;
+    --color-surface: #ffffff;
+    --color-subtle: #eef1f6;
+    --color-text: #111827;
+    --color-muted: #4b5563;
+    --color-line: #dde2ea;
+    --color-control-border: #6b7280;
+    --color-accent: #4338ca;
+    --color-accent-strong: #3730a3;
+    --color-on-accent: #ffffff;
+    --color-accent-soft: #eef0ff;
+    --color-focus: #4f46e5;
+    --color-error-bg: #fef2f2;
+    --color-error-text: #b91c1c;
+    --color-warn-text: #92400e;
+    --color-stale-text: #b45309;
+    --color-correct-line: #15803d;
+    --color-correct-bg: #ecfdf3;
+    --color-correct-text: #166534;
+    --color-on-correct: #ffffff;
+    --color-wrong-bg: #fde4e4;
+    --color-on-wrong: #ffffff;
+    --color-badge-bg: #eef1f6;
+    --color-overridden-bg: #dbeafe;
+    --color-disputed-bg: #fef3c7;
+    --color-excluded-bg: #fee2e2;
+    --color-bar-track: #e6e9f0;
+    --color-bar-fail: #dc2626;
+    --color-bar-pass: #15803d;
+    --color-cell-pass-bg: #dcfce7;
+    --color-cell-fail-bg: #fee2e2;
+    --color-trust-high: #15803d;
+    --color-trust-medium: #b45309;
+    --color-trust-low: #dc2626;
+    --color-shadow: #0000001a;
+    --shadow-*: initial;
+    --shadow-sm: 0 1px 3px 0 var(--color-shadow), 0 1px 2px -1px var(--color-shadow);
+    --shadow-lg: 0 10px 15px -3px var(--color-shadow), 0 4px 6px -4px var(--color-shadow);
+    --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+
+:root {
+    color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+    --color-bg: #0d1220;
+    --color-surface: #151c2c;
+    --color-subtle: #1c2538;
+    --color-text: #e5e7eb;
+    --color-muted: #a1aabb;
+    --color-line: #2a3448;
+    --color-control-border: #737f94;
+    --color-accent: #a5b4fc;
+    --color-accent-strong: #c7d0fe;
+    --color-on-accent: #0d1220;
+    --color-accent-soft: #232c52;
+    --color-focus: #a5b4fc;
+    --color-error-bg: #3a151b;
+    --color-error-text: #fca5a5;
+    --color-warn-text: #fcd34d;
+    --color-stale-text: #fdba74;
+    --color-correct-line: #4ade80;
+    --color-correct-bg: #10291c;
+    --color-correct-text: #86efac;
+    --color-on-correct: #0d1220;
+    --color-wrong-bg: #47161e;
+    --color-on-wrong: #0d1220;
+    --color-badge-bg: #232c3f;
+    --color-overridden-bg: #1e3354;
+    --color-disputed-bg: #3d3416;
+    --color-excluded-bg: #452124;
+    --color-bar-track: #2f3a52;
+    --color-bar-fail: #f87171;
+    --color-bar-pass: #4ade80;
+    --color-cell-pass-bg: #143322;
+    --color-cell-fail-bg: #42201f;
+    --color-trust-high: #4ade80;
+    --color-trust-medium: #fbbf24;
+    --color-trust-low: #f87171;
+    --color-shadow: transparent;
+    color-scheme: dark;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+        --color-bg: #0d1220;
+        --color-surface: #151c2c;
+        --color-subtle: #1c2538;
+        --color-text: #e5e7eb;
+        --color-muted: #a1aabb;
+        --color-line: #2a3448;
+        --color-control-border: #737f94;
+        --color-accent: #a5b4fc;
+        --color-accent-strong: #c7d0fe;
+        --color-on-accent: #0d1220;
+        --color-accent-soft: #232c52;
+        --color-focus: #a5b4fc;
+        --color-error-bg: #3a151b;
+        --color-error-text: #fca5a5;
+        --color-warn-text: #fcd34d;
+        --color-stale-text: #fdba74;
+        --color-correct-line: #4ade80;
+        --color-correct-bg: #10291c;
+        --color-correct-text: #86efac;
+        --color-on-correct: #0d1220;
+        --color-wrong-bg: #47161e;
+        --color-on-wrong: #0d1220;
+        --color-badge-bg: #232c3f;
+        --color-overridden-bg: #1e3354;
+        --color-disputed-bg: #3d3416;
+        --color-excluded-bg: #452124;
+        --color-bar-track: #2f3a52;
+        --color-bar-fail: #f87171;
+        --color-bar-pass: #4ade80;
+        --color-cell-pass-bg: #143322;
+        --color-cell-fail-bg: #42201f;
+        --color-trust-high: #4ade80;
+        --color-trust-medium: #fbbf24;
+        --color-trust-low: #f87171;
+        --color-shadow: transparent;
+        color-scheme: dark;
+    }
+}
+
+@layer base {
+    html {
+        /* Room for the sticky quiz bar when a link or Tab moves to an element further down, and on phones for the
+           sticky answer buttons when Tab moves up to an element above them. */
+        @apply scroll-pt-20 max-sm:scroll-pb-24;
+    }
+
+    body {
+        @apply min-h-dvh bg-bg text-text antialiased;
+    }
+
+    :focus-visible {
+        @apply outline-2 outline-offset-2 outline-focus;
+    }
+
+    h1 {
+        @apply mb-4 text-2xl font-bold tracking-tight sm:text-3xl;
+    }
+
+    h2 {
+        @apply mb-3 text-lg font-semibold tracking-tight;
+    }
+
+    h3 {
+        @apply font-semibold;
+    }
+
+    p {
+        @apply my-3;
+    }
+
+    a {
+        @apply text-accent underline decoration-1 underline-offset-3 hover:decoration-2;
+    }
+
+    code {
+        @apply rounded bg-subtle px-1 py-0.5 font-mono text-[0.9em];
+    }
+
+    ::placeholder {
+        @apply text-muted opacity-100;
+    }
+
+    /* One look for every field, in both themes: full width on phones, at least 44px tall. */
+    input:where(:not([type="checkbox"], [type="radio"], [type="hidden"])),
+    select,
+    textarea {
+        @apply block min-h-11 w-full rounded-lg border border-control-border bg-surface px-3 py-2 text-base text-text;
+    }
+
+    textarea {
+        @apply min-h-24;
+    }
+
+    /* A field with an error: a red frame, not only the error text (the input also has aria-invalid). */
+    input[aria-invalid="true"],
+    select[aria-invalid="true"],
+    textarea[aria-invalid="true"] {
+        @apply border-error-text ring-1 ring-error-text;
+    }
+
+    input[type="checkbox"],
+    input[type="radio"] {
+        @apply m-0 size-5 flex-none accent-accent;
+    }
+
+    legend {
+        @apply mb-2 p-0 font-semibold;
+    }
+
+    button,
+    summary {
+        @apply cursor-pointer;
+    }
+
+    :disabled {
+        @apply cursor-not-allowed opacity-60;
+    }
+
+    summary {
+        @apply list-none;
+    }
+
+    summary::-webkit-details-marker {
+        display: none;
+    }
+}
+
+@layer components {
+    /* Buttons: one height (44px) and one shape; a link styled as a button takes the same classes. */
+    .btn {
+        @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border px-4 py-2 text-center text-base font-semibold no-underline transition-colors;
+    }
+
+    .btn-primary {
+        @apply border-accent bg-accent text-on-accent hover:border-accent-strong hover:bg-accent-strong;
+    }
+
+    /* A filled control's focus ring: the text colour and a wider gap, as the focus colour is close to the accent
+       fill. */
+    .btn-primary:focus-visible,
+    .grid-cell.is-answered:focus-visible,
+    .theme-switch button[aria-pressed="true"]:focus-visible {
+        @apply outline-offset-3 outline-text;
+    }
+
+    .btn-secondary {
+        @apply border-control-border bg-surface text-accent hover:bg-subtle;
+    }
+
+    .btn-danger {
+        @apply border-error-text bg-surface text-error-text hover:bg-error-bg;
+    }
+
+    /* A plain link next to buttons, or alone on its line: as tall as a button, so it is easy to tap. */
+    .tap-link {
+        @apply inline-flex min-h-11 items-center px-1;
+    }
+
+    .card {
+        @apply mb-4 rounded-2xl border border-line bg-surface p-4 shadow-sm sm:p-6;
+    }
+
+    .card > h2:first-child {
+        @apply mt-0;
+    }
+
+    .hint {
+        @apply text-sm text-muted;
+    }
+
+    .placeholder {
+        @apply rounded-xl border border-dashed border-control-border px-4 py-6 text-center text-muted;
+    }
+
+    .alert {
+        @apply mb-4 rounded-xl border px-4 py-3;
+    }
+
+    .alert-error {
+        @apply border-error-text bg-error-bg text-error-text;
+    }
+
+    .alert-notice {
+        @apply border-line bg-subtle text-text;
+    }
+
+    .field-error {
+        @apply m-0 rounded-lg border-0 px-3 py-2 text-sm;
+    }
+
+    .field-hint {
+        @apply block text-sm text-muted;
+    }
+
+    /* Login, register and password forms: one column, full width on phones, a narrow card from sm. */
+    .form-stack {
+        @apply grid gap-1.5;
+    }
+
+    .form-stack > label {
+        @apply mt-3 font-medium first:mt-0;
+    }
+
+    .form-stack > .btn {
+        @apply mt-5 w-full;
+    }
+
+    /* A radio or checkbox with its label: a row of at least 44px, the whole row is the target. */
+    .choice {
+        @apply flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-2 py-1.5 hover:bg-subtle;
+    }
+
+    .visually-hidden {
+        @apply sr-only;
+    }
+
+    /* Header */
+    .skip-link {
+        @apply absolute top-2 left-2 z-50 -translate-y-[200%] focus:translate-y-0;
+    }
+
+    .nav-link {
+        @apply flex min-h-11 items-center rounded-lg px-3 font-medium text-text no-underline hover:bg-subtle;
+    }
+
+    .nav-link[aria-current] {
+        @apply bg-accent-soft text-accent;
+    }
+
+    .menu-summary {
+        @apply inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg border border-line bg-surface px-3 font-medium text-text hover:bg-subtle;
+    }
+
+    .menu-panel {
+        @apply absolute top-full right-0 z-40 mt-2 w-[min(19rem,calc(100vw-1.5rem))] rounded-2xl border border-line bg-surface p-2 shadow-lg;
+    }
+
+    /* Phones: the "Menu" button is not at the screen edge, so its panel takes the header's width instead (the
+       header is its containing block below sm). */
+    .site-menu .menu-panel {
+        @apply max-sm:inset-x-3 max-sm:w-auto;
+    }
+
+    .menu-caret {
+        @apply inline-block text-xs transition-transform;
+    }
+
+    details[open] > summary .menu-caret {
+        @apply rotate-180;
+    }
+
+    .theme-switch {
+        @apply flex rounded-lg border border-control-border bg-surface p-0.5;
+    }
+
+    .theme-switch[hidden] {
+        @apply hidden;
+    }
+
+    .theme-switch button {
+        @apply min-h-11 flex-1 rounded-md px-3 text-sm font-medium text-text transition-colors hover:bg-subtle;
+    }
+
+    .theme-switch button[aria-pressed="true"] {
+        @apply bg-accent text-on-accent hover:bg-accent-strong;
+    }
+
+    /* Quiz: the bar stays at the top of the screen with the question number, the time left and the grid link; as the
+       first element of the page it joins the header. */
+    .quiz-bar {
+        @apply sticky top-0 z-30 -mx-4 mb-4 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-line bg-surface px-4 py-1.5 first:-mt-4 sm:-mx-6 sm:px-6 sm:first:-mt-6;
+    }
+
+    .exam-timer {
+        @apply m-0 inline-flex items-baseline gap-2 rounded-lg bg-subtle px-3 py-1.5 font-semibold whitespace-nowrap tabular-nums;
+    }
+
+    .exam-timer.is-low {
+        @apply bg-error-bg;
+    }
+
+    .exam-timer.is-low .exam-timer-value {
+        @apply text-error-text;
+    }
+
+    /* A question text: prose keeps its line breaks and wraps anywhere; a code block keeps its lines and scrolls
+       sideways. */
+    .question-text {
+        @apply my-4 grid grid-cols-[minmax(0,1fr)] gap-3 text-lg font-medium;
+    }
+
+    .question-prose {
+        @apply m-0 whitespace-pre-wrap wrap-anywhere;
+    }
+
+    .code-block {
+        @apply m-0 overflow-x-auto rounded-lg border border-line bg-subtle px-3 py-2 font-mono text-sm font-normal wrap-normal whitespace-pre;
+    }
+
+    .code-block code {
+        @apply rounded-none bg-subtle p-0 text-[1em];
+    }
+
+    /* An answer option: a large card with its checkbox and letter; the whole card is the label. */
+    .answer {
+        @apply mb-2 flex min-h-14 cursor-pointer items-start gap-3 rounded-xl border-2 border-line bg-surface px-4 py-3 whitespace-pre-wrap transition-colors hover:border-control-border;
+    }
+
+    .answer input {
+        @apply mt-0.5;
+    }
+
+    .answer:has(input:checked) {
+        @apply border-accent bg-accent-soft;
+    }
+
+    .answer:has(input:focus-visible) {
+        @apply outline-2 outline-offset-2 outline-focus;
+    }
+
+    .answer-letter {
+        @apply font-bold;
+    }
+
+    .answer-text {
+        @apply min-w-0 flex-1 wrap-anywhere;
+    }
+
+    /* Question grid cells: answered is filled, flagged has a flag and a warning frame, the current one a thick frame
+       and an underline; never colour alone. A cell of a running exam is a submit button of the answer form, so the
+       rule also takes the browser's button look away. */
+    .grid-cell {
+        @apply relative inline-flex min-h-11 appearance-none items-center justify-center rounded-lg border border-control-border bg-surface p-0 text-text no-underline tabular-nums;
+    }
+
+    .grid-cell.is-answered {
+        @apply border-accent bg-accent text-on-accent;
+    }
+
+    .grid-cell.is-flagged {
+        @apply border-warn-text ring-1 ring-warn-text ring-inset;
+    }
+
+    .grid-cell.is-current {
+        @apply border-3 border-text font-bold underline;
+    }
+
+    .cell-flag {
+        @apply absolute top-0 right-0.5 text-xs leading-tight;
+    }
+
+    .grid-cell:not(.is-answered) .cell-flag {
+        @apply text-warn-text;
+    }
+
+    .legend-cell {
+        @apply size-6 min-h-6;
+    }
+
+    .legend-cell .cell-flag {
+        @apply static;
+    }
+
+    /* Attempt review: a jump cell shows the verdict as a colour, a symbol and a hidden text; an unanswered one has a
+       dashed frame. */
+    .jump-cell {
+        @apply gap-1;
+    }
+
+    .jump-cell.verdict-correct {
+        @apply border-correct-line bg-correct-bg text-correct-text;
+    }
+
+    .jump-cell.verdict-wrong,
+    .jump-cell.verdict-not_known,
+    .jump-cell.verdict-unanswered {
+        @apply border-error-text bg-error-bg text-error-text;
+    }
+
+    .jump-cell.verdict-unanswered {
+        @apply border-dashed;
+    }
+
+    .jump-cell .cell-verdict {
+        @apply text-sm font-bold;
+    }
+
+    /* The flag takes the cell's text colour, which has the contrast on each verdict background. */
+    .jump-cell:not(.is-answered) .cell-flag {
+        @apply text-inherit;
+    }
+
+    .legend-cell.jump-cell {
+        @apply text-xs font-bold;
+    }
+
+    .count-chip {
+        @apply inline-flex items-center gap-2 rounded-xl border-2 border-line bg-subtle px-3 py-1.5 text-muted;
+    }
+
+    .count-chip.verdict-correct {
+        @apply border-correct-line bg-correct-bg text-correct-text;
+    }
+
+    .count-chip.verdict-wrong,
+    .count-chip.verdict-unanswered {
+        @apply border-error-text bg-error-bg text-error-text;
+    }
+
+    .filter-link[aria-current] {
+        @apply border-accent bg-accent-soft font-bold underline;
+    }
+
+    /* Graded items: the verdict banner and every answer state show a colour, a symbol and a text. */
+    .item-review {
+        @apply my-4 rounded-2xl border border-l-4 border-line bg-surface p-4 shadow-sm sm:p-6;
+    }
+
+    .item-review.verdict-correct {
+        @apply border-l-correct-line;
+    }
+
+    .item-review.verdict-wrong,
+    .item-review.verdict-not_known,
+    .item-review.verdict-unanswered {
+        @apply border-l-error-text;
+    }
+
+    .verdict-banner {
+        @apply mt-0 mb-3 flex flex-wrap items-center gap-2 rounded-xl border-2 border-line bg-subtle px-4 py-2 text-lg text-muted;
+    }
+
+    .verdict-correct .verdict-banner {
+        @apply border-correct-line bg-correct-bg text-correct-text;
+    }
+
+    .verdict-wrong .verdict-banner,
+    .verdict-not_known .verdict-banner,
+    .verdict-unanswered .verdict-banner {
+        @apply border-error-text bg-error-bg text-error-text;
+    }
+
+    .verdict-symbol,
+    .mark-symbol {
+        @apply inline-flex size-6 flex-none items-center justify-center rounded-full leading-none font-bold;
+    }
+
+    .answer-mark .mark-symbol {
+        @apply mt-px;
+    }
+
+    .verdict-correct .verdict-symbol,
+    .mark-picked-correct .mark-symbol {
+        @apply bg-correct-line text-on-correct;
+    }
+
+    .verdict-wrong .verdict-symbol,
+    .verdict-not_known .verdict-symbol,
+    .verdict-unanswered .verdict-symbol,
+    .mark-picked-wrong .mark-symbol {
+        @apply bg-error-text text-on-wrong;
+    }
+
+    .answer-mark {
+        @apply mb-2 flex flex-wrap items-start gap-x-2 gap-y-1 rounded-xl border-2 border-line px-3 py-2.5 whitespace-pre-wrap;
+    }
+
+    /* Phones: the mark label takes its own line under the answer, so the answer keeps the full width. */
+    .mark-label {
+        @apply basis-full pl-8 text-sm font-semibold sm:basis-auto sm:pl-0;
+    }
+
+    .answer-mark.mark-picked-correct {
+        @apply border-correct-line bg-correct-bg;
+    }
+
+    .mark-picked-correct .mark-label,
+    .mark-missed .mark-label {
+        @apply text-correct-text;
+    }
+
+    .answer-mark.mark-picked-wrong {
+        @apply border-error-text bg-wrong-bg font-bold shadow-[inset_4px_0_0_var(--color-error-text)];
+    }
+
+    .mark-picked-wrong .mark-label {
+        @apply font-bold text-error-text;
+    }
+
+    .answer-mark.mark-missed {
+        @apply border-dashed border-correct-line;
+    }
+
+    .mark-missed .mark-symbol {
+        @apply border-2 border-dashed border-correct-line text-correct-text;
+    }
+
+    .answer-mark.mark-picked {
+        @apply border-accent;
+    }
+
+    .explanation {
+        @apply my-4 rounded-xl border-l-4 border-line bg-subtle px-4 py-3 wrap-anywhere;
+    }
+
+    .explanation p {
+        @apply my-1.5;
+    }
+
+    .explanation-title {
+        @apply m-0 text-sm font-semibold tracking-wide text-muted uppercase;
+    }
+
+    /* The answer check ("AI-checked") under the explanation: the band shows as the left border and the bar fill, and
+       always as text too (the trust, the band name). */
+    .answer-check {
+        @apply my-4 rounded-xl border-l-4 border-line bg-subtle px-4 py-3 wrap-anywhere;
+    }
+
+    .answer-check p {
+        @apply my-1.5;
+    }
+
+    .answer-check.trust-high {
+        @apply border-l-trust-high;
+    }
+
+    .answer-check.trust-medium {
+        @apply border-l-trust-medium;
+    }
+
+    .answer-check.trust-low {
+        @apply border-l-trust-low;
+    }
+
+    .answer-check-score {
+        @apply flex flex-wrap items-baseline gap-x-2 gap-y-1;
+    }
+
+    /* The panel is bg-subtle, the colour of bg-badge-bg in light mode: a badge in it has its own border instead. */
+    .trust-band {
+        @apply rounded-md border border-control-border bg-surface px-1.5 py-0.5 text-xs font-medium text-text;
+    }
+
+    .trust-meter {
+        @apply my-2 block h-2.5 w-full overflow-hidden rounded-full;
+    }
+
+    .trust-track {
+        @apply fill-bar-track;
+    }
+
+    .trust-high .trust-fill {
+        @apply fill-trust-high;
+    }
+
+    .trust-medium .trust-fill {
+        @apply fill-trust-medium;
+    }
+
+    .trust-low .trust-fill {
+        @apply fill-trust-low;
+    }
+
+    .answer-check-warning {
+        @apply rounded-lg border border-error-text bg-error-bg px-3 py-2 text-error-text;
+    }
+
+    .answer-check-evidence {
+        @apply my-2 grid list-none gap-1 p-0;
+    }
+
+    /* Each evidence link is a row of at least 44px, easy to tap; the kind is a badge before the link text. Only the
+       label is underlined: an underline of the link would run through the badge. */
+    .evidence-link {
+        @apply inline-flex min-h-11 flex-wrap items-center gap-x-2 gap-y-0.5 py-1 no-underline;
+    }
+
+    .evidence-label {
+        @apply underline decoration-1 underline-offset-3;
+    }
+
+    .evidence-link:hover .evidence-label {
+        @apply decoration-2;
+    }
+
+    .evidence-kind {
+        @apply rounded-md border border-control-border bg-surface px-1.5 py-0.5 text-xs font-medium text-text;
+    }
+
+    .fix-status {
+        @apply inline-flex items-center rounded-md bg-badge-bg px-1.5 py-0.5 text-xs font-medium text-text;
+    }
+
+    .fix-overridden {
+        @apply bg-overridden-bg;
+    }
+
+    .fix-disputed {
+        @apply bg-disputed-bg;
+    }
+
+    .fix-excluded {
+        @apply bg-excluded-bg;
+    }
+
+    .stale-mark {
+        @apply ml-1 text-sm font-bold text-stale-text;
+    }
+
+    /* The answer check in the questions list: the verdict as a badge (its text names it, the colour only helps). */
+    .check-verdict {
+        @apply inline-flex items-center rounded-md bg-badge-bg px-1.5 py-0.5 text-xs font-medium text-text;
+    }
+
+    .check-correct {
+        @apply bg-correct-bg text-correct-text;
+    }
+
+    .check-wrong {
+        @apply bg-error-bg text-error-text;
+    }
+
+    .check-unsure {
+        @apply bg-disputed-bg;
+    }
+
+    /* Key and value lists (attempt and question summaries): stacked on phones, two columns from sm. */
+    .summary-list {
+        @apply m-0 grid grid-cols-1 gap-x-6 gap-y-1 sm:grid-cols-[max-content_1fr];
+    }
+
+    .summary-list dt {
+        @apply text-sm font-medium text-muted sm:text-base;
+    }
+
+    .summary-list dd {
+        @apply m-0 mb-2 wrap-anywhere sm:mb-0;
+    }
+
+    /* Tables. Below sm, a table marked stack-table turns each row into a card; data-label names a cell's column. */
+    .data-table {
+        @apply w-full border-collapse text-left tabular-nums;
+    }
+
+    .data-table th,
+    .data-table td {
+        @apply border-b border-line px-3 py-2.5 align-top;
+    }
+
+    .data-table thead th {
+        @apply text-xs font-semibold tracking-wide text-muted uppercase;
+    }
+
+    .stack-table {
+        @variant max-sm {
+            & thead {
+                @apply sr-only;
+            }
+
+            & tbody,
+            & tr,
+            & th,
+            & td {
+                @apply block;
+            }
+
+            & tr {
+                @apply mb-3 rounded-xl border border-line bg-surface px-4 py-3;
+            }
+
+            & th,
+            & td {
+                @apply border-0 px-0 py-0.5;
+            }
+
+            & tr > :first-child {
+                @apply font-semibold;
+            }
+
+            & [data-label]::before {
+                content: attr(data-label) ": ";
+                @apply font-normal text-muted;
+            }
+        }
+    }
+
+    /* A stack-table inside a card: flat rows with a divider on phones, not a card inside the card. */
+    .flat-stack {
+        @variant max-sm {
+            & tr {
+                @apply mb-0 rounded-none border-0 border-b border-line bg-transparent px-0 last:border-b-0;
+            }
+        }
+    }
+
+    /* A row whose link covers the whole row (data-table rows and their phone cards). */
+    .row-link-host {
+        @apply relative;
+    }
+
+    .row-link::after {
+        @apply absolute inset-0 content-[''];
+    }
+
+    .row-link-host:has(.row-link:hover) {
+        @apply bg-subtle;
+    }
+
+    .date {
+        @apply whitespace-nowrap;
+    }
+
+    /* Inline SVG bars: presentation only, the share is in the text next to them. */
+    .bar,
+    .columns {
+        @apply block max-w-full;
+    }
+
+    /* A bar in a top-aligned table cell: centred on the first text line next to it. */
+    .data-table .bar {
+        @apply sm:mt-1.5;
+    }
+
+    .bar-track {
+        @apply fill-bar-track stroke-line;
+    }
+
+    .bar-fill {
+        @apply fill-bar-fail;
+    }
+
+    .bar-fill.is-passing {
+        @apply fill-bar-pass;
+    }
+
+    .bar-mark {
+        @apply stroke-text stroke-2;
+    }
+
+    /* A topic's readiness state: the text names it, the colour only supports it. */
+    .readiness-state {
+        @apply font-medium;
+    }
+
+    .readiness-state.is-no-data {
+        @apply font-normal text-muted;
+    }
+
+    .readiness-state.is-at-risk {
+        @apply text-error-text;
+    }
+
+    .readiness-state.is-borderline {
+        @apply text-warn-text;
+    }
+
+    .readiness-state.is-ready {
+        @apply text-correct-text;
+    }
+
+    .bank-caret {
+        @apply mr-1.5 inline-block -rotate-90 text-xs transition-transform;
+    }
+
+    .bank-details[open] .bank-caret {
+        @apply rotate-0;
+    }
+
+    .week-cell.is-empty {
+        @apply text-muted;
+    }
+
+    .week-cell.is-passing {
+        @apply bg-cell-pass-bg;
+    }
+
+    .week-cell.is-failing {
+        @apply bg-cell-fail-bg;
+    }
+
+    /* Quiz setup wizard. The script adds is-wizard to the form; without it the whole form shows and the wizard-only
+       parts (progress, summary) stay hidden. */
+    .setup-form:not(.is-wizard) .wizard-only {
+        @apply hidden;
+    }
+
+    .setup-form.is-wizard .wizard-step:not(.is-current-step) {
+        @apply hidden;
+    }
+
+    /* Until the window's load event (theme.js marks <html> js-loading) only the step the server marked shows, so the
+       first paint is no full form. By then the deferred wizard script has run; if it failed, the whole form shows. */
+    html.js-loading .setup-form:not(.is-wizard) .wizard-step:not(.is-current-step) {
+        @apply hidden;
+    }
+
+    /* The script moves the focus to the step title, which is no control: no focus ring, as on the main element. */
+    .wizard-step-title {
+        @apply mt-0 focus:outline-none;
+    }
+
+    /* After a 422 answer the script focuses the first server error, which is no control: no focus ring. */
+    .setup-error {
+        @apply focus:outline-none;
+    }
+
+    /* The script's error of a step choice left empty (the server's errors are alerts in the same group). */
+    .wizard-error {
+        @apply border border-error-text bg-error-bg text-error-text;
+    }
+
+    .wizard-steps {
+        @apply m-0 grid list-none grid-cols-4 gap-2 p-0;
+    }
+
+    .wizard-steps-item {
+        @apply border-t-4 border-line pt-1.5 text-xs leading-tight font-medium text-muted sm:text-sm;
+    }
+
+    .wizard-steps-item.is-done {
+        @apply border-accent;
+    }
+
+    .wizard-steps-item[aria-current="step"] {
+        @apply border-accent font-bold text-text;
+    }
+
+    /* A done step's label links back to it; the others are plain text (no href). */
+    .wizard-steps-link {
+        @apply inline-flex min-h-8 items-center;
+    }
+
+    .wizard-steps-link:not([href]) {
+        @apply cursor-default text-inherit no-underline;
+    }
+
+    /* "(done)" is for screen readers only. */
+    .wizard-steps-state {
+        @apply sr-only;
+    }
+
+    /* A choice of the wizard: a large card with its radio, a title and a hint; the whole card is the label. */
+    .option {
+        @apply flex min-h-14 cursor-pointer items-start gap-3 rounded-xl border-2 border-line bg-surface px-4 py-3 transition-colors hover:border-control-border;
+    }
+
+    .option input {
+        @apply mt-0.5;
+    }
+
+    .option:has(input:checked) {
+        @apply border-accent bg-accent-soft;
+    }
+
+    .option:has(input:focus-visible) {
+        @apply outline-2 outline-offset-2 outline-focus;
+    }
+
+    .option-text {
+        @apply min-w-0 flex-1;
+    }
+
+    .option-title {
+        @apply block font-semibold;
+    }
+
+    .option-hint {
+        @apply block text-sm text-muted;
+    }
+
+    /* The length presets: compact option cards in one row, the number centred; the radio stays for the keyboard and
+       screen readers, and the card's border shows the choice. */
+    .length-presets {
+        @apply grid grid-cols-5 gap-2;
+    }
+
+    .length-preset {
+        @apply relative items-center justify-center px-1 text-center text-lg tabular-nums;
+    }
+
+    .length-preset input {
+        @apply sr-only;
+    }
+
+    .wizard-summary {
+        @apply m-0 grid;
+    }
+
+    .wizard-summary-row {
+        @apply flex flex-wrap items-center gap-x-3 border-b border-line py-1 last:border-b-0;
+    }
+
+    .wizard-summary-key {
+        @apply w-24 flex-none text-sm font-medium text-muted;
+    }
+
+    .wizard-summary-value {
+        @apply m-0 min-w-0 flex-1 wrap-anywhere;
+    }
+
+    .wizard-summary-change {
+        @apply m-0;
+    }
+}

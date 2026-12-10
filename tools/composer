@@ -1,0 +1,20 @@
+#!/bin/sh
+# Run Composer: the host "composer" when there is one, else the pinned tools/composer.phar (tools/fetch-composer)
+# through $PHP (default: tools/php). COMPOSER_PHAR=1 forces the pinned phar. Run it with --no-scripts: the
+# Symfony scripts call PHP_BINARY, which is the FrankenPHP binary here.
+set -eu
+
+TOOLS="$(cd "$(dirname "$0")" && pwd)"
+
+if [ "${COMPOSER_PHAR:-0}" != "1" ] && command -v composer >/dev/null 2>&1; then
+  exec composer "$@"
+fi
+
+"$TOOLS/fetch-composer"
+
+# PHP may hold a command with arguments (for example "php -d memory_limit=-1"), so it is not quoted.
+if [ -n "${PHP:-}" ]; then
+  exec $PHP "$TOOLS/composer.phar" "$@"
+fi
+
+exec "$TOOLS/php" "$TOOLS/composer.phar" "$@"

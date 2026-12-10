@@ -1,0 +1,818 @@
+categories:
+  - name: "2.1 Tool interface design"
+    questions:
+      - id: "D2T1-01"
+        type: "single"
+        question: "Which factor does Anthropic's tool-use guidance name as by far the most important for how well Claude selects and uses a tool?"
+        answers:
+          - { value: "A set of `input_examples` that covers every optional parameter of the tool", correct: false }
+          - { value: "A detailed description of what the tool does, when to use it and what its parameters mean", correct: true }
+          - { value: "A short tool name with a service prefix, so that the name alone identifies the tool", correct: false }
+          - { value: "A `strict: true` setting that makes every tool input match the JSON schema exactly", correct: false }
+        explanation: >-
+          The guidance calls extremely detailed descriptions by far the most important factor in tool performance,
+          because the description is what Claude reads to decide when and how to call a tool. `input_examples` are an
+          optional addition for complex inputs and come after the description. A namespaced name helps selection, but
+          it cannot explain inputs, outputs and limits. `strict: true` makes the input match the schema; it does not
+          help Claude to choose the right tool.
+        documentation: "https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools"
+
+      - id: "D2T1-02"
+        type: "single"
+        question: "Scenario: Developer Productivity with Claude. An MCP tool `search_tickets(query)` has the description 'Search the issue tracker'. The backend expects a field syntax such as `status:open label:bug`, but the agent sends full sentences. About 60% of the calls return zero results, and the agent then reports that no tickets exist. Which change is the most effective first step?"
+        answers:
+          - { value: "Add a system prompt rule that tells the agent to retry with other words whenever a search returns nothing", correct: false }
+          - { value: "Add a second model call inside the MCP server that rewrites each incoming query into the field syntax", correct: false }
+          - { value: "Extend the tool description with the query syntax, a few example queries and a note on what an empty result means", correct: true }
+          - { value: "Raise the default page size of the tool from 20 to 200 results so that fewer matching tickets are missed", correct: false }
+        explanation: >-
+          The agent cannot know the query syntax, because the description does not state it. A description with the
+          input format, example queries and the meaning of an empty result makes this implicit context explicit, at
+          the place where the model reads it for every call. A retry rule in the system prompt repeats the wrong
+          format with other words. A rewrite model in the server is extra infrastructure before the cheap fix was
+          tried. A larger page size does not help when the query matches nothing.
+        documentation: "https://www.anthropic.com/research/writing-tools-for-agents"
+
+      - id: "D2T1-03"
+        type: "single"
+        question: "Scenario: Multi-Agent Research System. The document analysis subagent has four tools. Two of them are `review_source` ('Reviews content and returns key findings') and `review_document` ('Reviews a document and returns key findings'). `review_source` accepts only a web URL, and `review_document` accepts only the ID of an uploaded file. Each delegated task names the file ID of the PDF to review. Logs show that 31% of the calls for uploaded PDF files go to `review_source` and fail. What is the most likely root cause?"
+        answers:
+          - { value: "The two descriptions are nearly identical, so the model has no basis to tell which tool takes which input", correct: true }
+          - { value: "The coordinator passes too little task context, so the subagent cannot know that its input is a file", correct: false }
+          - { value: "Four tools are too many for one subagent, so the selection accuracy drops for all of its tools", correct: false }
+          - { value: "The PDF content fills the context window, so the model loses track of its tool definitions", correct: false }
+        explanation: >-
+          The model selects a tool from its name and description. Two descriptions that differ in one word, and that
+          do not name the accepted input, leave the choice to chance, which matches the 31% misrouting. The subagent
+          holds a file ID, so it knows the input type; the missing fact is which tool takes it. Four tools are a small
+          set, and the failures concern only this pair. The calls fail on the wrong input type, not on a full context
+          window.
+        documentation: "https://www.anthropic.com/research/writing-tools-for-agents"
+
+      - id: "D2T1-04"
+        type: "single"
+        question: "Scenario: Multi-Agent Research System. The web search subagent has a tool `process_content` with the description 'Processes content for research'. The tool only strips the markup from a fetched search result page and returns the main text with the page URL. The subagent also has a tool `summarize_content`, and logs show that it calls `process_content` for summaries of long reports in 1 of 5 cases. Which change removes the overlap most directly?"
+        answers:
+          - { value: "Keep the name and add a system prompt line that says `process_content` must never be used for summaries", correct: false }
+          - { value: "Keep the name and make the tool return a generic error whenever its input is not a fetched web page", correct: false }
+          - { value: "Add a third tool `route_content` that inspects the input and then calls the right one of the two tools", correct: false }
+          - { value: "Rename the tool to `extract_web_page_text` and describe its web-only input and the fields that it returns", correct: true }
+        explanation: >-
+          The name and the description promise more than the tool does, so they overlap with `summarize_content`. A
+          name and a description that state the real, web-specific purpose give each tool a distinct purpose and
+          remove the ambiguity at its source. A prohibition in the system prompt leaves the misleading name in place
+          and must compete with it. A generic error only reports the wrong choice after the call. A routing tool adds
+          a third overlapping tool to the same choice.
+        documentation: "https://www.anthropic.com/research/writing-tools-for-agents"
+
+      - id: "D2T1-05"
+        type: "single"
+        question: "Scenario: Multi-Agent Research System. The document analysis subagent has one tool `analyze_document(document_id, instructions)`, where `instructions` is free text. The result is prose in some calls, a list in others and a verdict in others. The synthesis agent cannot parse the results reliably, and 22% of the requests to verify a claim come back as a summary. Which redesign is the most effective?"
+        answers:
+          - { value: "Add an optional free-text `output_hint` parameter with which the caller describes the wanted shape of the result", correct: false }
+          - { value: "Split it into `extract_data_points`, `summarize_content` and `verify_claim_against_source`, each with its own input and output schema", correct: true }
+          - { value: "Let the synthesis agent detect a result with the wrong shape and then send the same request a second time", correct: false }
+          - { value: "Put few-shot examples of good `instructions` values for each kind of request in the system prompt of the subagent", correct: false }
+        explanation: >-
+          One generic tool with a free-text instruction has no contract: the caller cannot state the operation in a
+          checkable way, and the consumer cannot rely on the result shape. Purpose-specific tools with a defined input
+          and output per operation make the operation explicit in the tool choice and make every result parseable. A
+          free-text hint keeps the contract undefined. Detection and repeat in the synthesis agent treats the symptom
+          and doubles the calls. Few-shot examples lower the error rate but still give no guaranteed output shape.
+        documentation: "https://www.anthropic.com/research/writing-tools-for-agents"
+
+      - id: "D2T1-06"
+        type: "single"
+        question: "Scenario: Customer Support Resolution Agent. The agent has four tools. The description of `process_refund` is detailed and says that the tool is only for a verified customer with an eligible return. The system prompt holds the line 'When a customer mentions a refund, use process_refund to help them.' In 9% of the logged conversations the agent calls `process_refund` for questions such as 'What is your refund policy?'. What is the most likely root cause?"
+        answers:
+          - { value: "The description of `process_refund` is too long, so the model skips the sentence about eligible returns", correct: false }
+          - { value: "The tool definition has no `input_examples`, so the model cannot see what a valid refund request looks like", correct: false }
+          - { value: "The system prompt line ties the word refund to the tool, and this association overrides the boundary in the description", correct: true }
+          - { value: "The agent has too many tools, so the model cannot keep the purpose of each single tool apart", correct: false }
+        explanation: >-
+          The system prompt line is a keyword trigger: it links any mention of a refund to the tool, and current models
+          follow the system prompt closely, so the instruction wins against a well-written description. The
+          description is detailed by design; detail is recommended and is not the fault here. `input_examples` show
+          how to fill complex inputs; they do not decide whether a policy question is a refund request, and the
+          description already states that boundary. The agent has four tools, and the wrong calls follow one word,
+          not a general confusion.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices"
+
+      - id: "D2T1-07"
+        type: "single"
+        question: "Scenario: Developer Productivity with Claude. The agent has two MCP tools, `run_tests` and `run_linter`. To stop it from skipping the tests, the team added this system prompt line: 'CRITICAL: You MUST use run_tests whenever the user asks you to check something.' Since then the agent starts the 12-minute test suite for requests such as 'check the formatting of this file', where `run_linter` is the right tool, and also for 'check whether the README is up to date'. The descriptions of both tools are accurate and did not change. Which change is the most effective?"
+        answers:
+          - { value: "Replace the line with plain, scoped guidance: `run_tests` after a change of code behavior, `run_linter` for style", correct: true }
+          - { value: "Add a second line: 'CRITICAL: You MUST use run_linter whenever the user asks you to check the style'", correct: false }
+          - { value: "Extend the `run_linter` description with more example requests so that it wins against `run_tests` more often", correct: false }
+          - { value: "Remove `run_tests` from the allowed tools and let the agent start the test suite through Bash commands", correct: false }
+        explanation: >-
+          The forceful line with the broad trigger word 'check' makes the model overtrigger on `run_tests` and
+          overrides the accurate tool descriptions. The documented fix is to soften such language and to say in
+          normal words when each tool applies. A second CRITICAL line creates two absolute rules that collide on the
+          same word. The `run_linter` description is not the fault, so more text there still loses against the
+          system prompt. Without `run_tests` the agent loses the described tool for a task that it still has, and
+          the system prompt line stays in place.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices"
+
+      - id: "D2T1-08"
+        type: "multiple"
+        question: "A team writes the description of a new tool that will sit next to two similar tools. Which elements should the description contain according to Anthropic's guidance for tool definitions? (choose 3)"
+        answers:
+          - { value: "What the tool does and which information it returns or does not return", correct: true }
+          - { value: "Which backend service, database table and endpoint the tool calls internally", correct: false }
+          - { value: "When the tool should be used and when it should not be used", correct: true }
+          - { value: "A statement that the tool is the preferred choice whenever a request is unclear", correct: false }
+          - { value: "What each parameter means and how it affects the behavior of the tool", correct: true }
+        explanation: >-
+          The guidance lists what the tool does, when it should and should not be used, what each parameter means,
+          and caveats such as the information that the tool does not return. These facts let Claude separate the tool
+          from its neighbours. Internal implementation details do not help the model to choose or to fill the
+          parameters. An 'if in doubt, use this tool' statement causes overtriggering and takes calls away from the
+          similar tools.
+        documentation: "https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools"
+
+      - id: "D2T1-09"
+        type: "single"
+        question: "Scenario: Developer Productivity with Claude. One MCP server of your team exposes two tools: `search` with the description 'Search for items', which reads the internal wiki, and `query` with the description 'Query for items', which reads the issue tracker. For questions about open bugs the agent calls `search` in about 1 of 4 cases. Which change is the most effective?"
+        answers:
+          - { value: "Enable tool search so that the definitions of both tools load only when the agent asks for them", correct: false }
+          - { value: "Add a system prompt rule that maps the words bug and defect to the `query` tool", correct: false }
+          - { value: "Move the two tools to separate MCP servers so that each server exposes only one of them", correct: false }
+          - { value: "Rename them to `wiki_search` and `issues_search` and state in each description which data it searches", correct: true }
+        explanation: >-
+          Neither the names nor the descriptions say which system a tool reads, so the choice is a guess. Names with
+          the service or resource as a prefix, plus descriptions that name the data, make the selection unambiguous.
+          Tool search reduces the context that tool definitions use; it does not make two vague definitions distinct.
+          A keyword map in the system prompt is brittle and creates new unintended associations. A split over two
+          servers keeps the same vague names and descriptions.
+        documentation: "https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools"
+
+      - id: "D2T1-10"
+        type: "single"
+        question: "Scenario: Customer Support Resolution Agent. The tool `process_refund(order_id, amount)` has the description 'Processes a refund for an order', and `amount` has the type number. In 18% of the calls the agent sends the amount in dollars, such as 49.99, while the backend expects integer cents. The agent also calls the tool for store-credit requests, which the tool does not support. Which change to the tool interface is the most effective?"
+        answers:
+          - { value: "Set `strict: true` on the tool so that every call must match the declared type of each parameter", correct: false }
+          - { value: "Rename the parameter to `amount_cents` and describe the unit, an example value and the unsupported request types", correct: true }
+          - { value: "Let the server treat every amount with a decimal point as dollars and convert it to cents without an error", correct: false }
+          - { value: "Add both rules to the system prompt of the agent in a section with the heading 'Refund tool usage'", correct: false }
+        explanation: >-
+          Both faults come from facts that the interface does not state: the unit of the amount and the boundary of
+          the tool. An unambiguous parameter name with a described format and example, plus a description that says
+          what the tool does not do, puts these facts where the model reads them for each call. `strict: true`
+          guarantees the type, and 49.99 is a valid number. A silent guess in the server can move wrong amounts of
+          money. System prompt rules are not part of the tool interface and are lost when another agent uses the
+          tool.
+        documentation: "https://www.anthropic.com/research/writing-tools-for-agents"
+
+  - name: "2.2 Structured tool errors"
+    questions:
+      - id: "D2T2-01"
+        type: "single"
+        question: "An MCP tool calls a backend API, and the API call fails. According to the MCP specification, how should the server report this failure so that the model can correct its next step?"
+        answers:
+          - { value: "Return a JSON-RPC error object with the code -32602 and the message of the backend", correct: false }
+          - { value: "Return a tool result with an empty `content` array and leave `isError` unset", correct: false }
+          - { value: "Return a tool result with `isError: true` and content that describes what went wrong", correct: true }
+          - { value: "Send a `notifications/tools/list_changed` notification and drop the pending call", correct: false }
+        explanation: >-
+          The specification reports tool execution errors, such as API failures, inside the tool result with
+          `isError: true`, and the content holds feedback that the model can use to self-correct. A JSON-RPC error is
+          for protocol errors, where the request itself is at fault, and the model is less likely to recover from it. An empty
+          result without the flag looks like a success with no data. The list-changed notification announces a
+          changed tool list; it does not report a failed call.
+        documentation: "https://modelcontextprotocol.io/specification/2026-07-28/server/tools"
+
+      - id: "D2T2-02"
+        type: "single"
+        question: "The MCP specification separates protocol errors from tool execution errors. Which of these failures is a protocol error?"
+        answers:
+          - { value: "The request names a tool that the server does not expose", correct: true }
+          - { value: "A date argument has the wrong format for the tool", correct: false }
+          - { value: "The external API that the tool calls is not available", correct: false }
+          - { value: "A business rule rejects the requested operation", correct: false }
+        explanation: >-
+          An unknown tool is a fault in the request structure, so the server answers with a JSON-RPC error such as
+          code -32602. Input validation errors, API failures and business logic errors are tool execution errors.
+          The server returns these three in the tool result with `isError: true`, because the model can act on them
+          and try again with changed parameters.
+        documentation: "https://modelcontextprotocol.io/specification/2026-07-28/server/tools"
+
+      - id: "D2T2-03"
+        type: "single"
+        question: "Scenario: Customer Support Resolution Agent. Every tool returns the same result on any failure: `isError: true` with the text 'Operation failed'. Logs show that the agent called `process_refund` five times for an order outside the refund window and then told the customer to try again later. For a single timeout of `lookup_order` it escalated to a human at once. What is the most likely root cause?"
+        answers:
+          - { value: "The agent loop has no retry limit, so the model repeats a failed tool call until the turn budget ends", correct: false }
+          - { value: "The uniform error hides whether a failure is a policy rejection or a temporary fault, so the agent guesses the recovery", correct: true }
+          - { value: "The system prompt has no escalation criteria, so the model escalates and retries at random moments", correct: false }
+          - { value: "The tool descriptions do not state the refund window, so the model selects the wrong tool for the order", correct: false }
+        explanation: >-
+          A policy rejection needs an explanation to the customer, and a timeout needs a retry. With one generic text
+          for both, the agent has no information to choose, so it retries the hopeless call and escalates the
+          recoverable one. A retry limit would cap the five calls but would not make the right reaction possible.
+          Escalation criteria do not help when the agent cannot tell which kind of failure it has. The agent selected
+          the right tool; the fault is in what the tool reports back.
+        documentation: "https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls"
+
+      - id: "D2T2-04"
+        type: "multiple"
+        question: "Scenario: Developer Productivity with Claude. An MCP tool that runs database queries returns only the text 'Error' on every failure. The agent reacts in the same way to a lost connection, a syntax error in the query and a missing permission. Which fields should the error result carry so that the agent can choose the right recovery? (choose 3)"
+        answers:
+          - { value: "An error category such as transient, validation or permission", correct: true }
+          - { value: "The full stack trace of the server process at the moment of the failure", correct: false }
+          - { value: "A boolean that says whether a repeat of the same call can succeed", correct: true }
+          - { value: "The internal numeric error code of the database driver, without further text", correct: false }
+          - { value: "A readable description of what went wrong and what to try next", correct: true }
+        explanation: >-
+          A category tells the agent which kind of recovery fits, and a retryable flag stops repeats that cannot
+          succeed. A readable description gives the model the specific, actionable feedback that it needs to change
+          the call or to inform the user. A stack trace and an opaque code are the kind of error content that
+          Anthropic's guidance advises against: they use context and do not tell the model what to do next.
+        documentation: "https://www.anthropic.com/research/writing-tools-for-agents"
+
+      - id: "D2T2-05"
+        type: "single"
+        question: "Scenario: Customer Support Resolution Agent. Company policy limits a refund by the agent to 500 USD. A customer with a valid return asks for 650 USD, and `process_refund` must reject the call. Which tool response lets the agent handle the case correctly?"
+        answers:
+          - { value: "`isError: true` with a transient category, `retriable: true` and a note that the refund service is busy at the moment", correct: false }
+          - { value: "A normal result with a refunded amount of 0, so that the agent can see from the number that nothing was paid", correct: false }
+          - { value: "An uncaught exception in the tool handler, so that the agent run stops and the case lands in a failure queue", correct: false }
+          - { value: "`isError: true` with a business category, `retriable: false` and a customer-friendly note that a human must approve this amount", correct: true }
+        explanation: >-
+          A policy rejection is a business error: the same call can never succeed, so the response must say that a
+          retry is useless and must give an explanation that the agent can pass on before it escalates. A transient
+          label makes the agent repeat a call that the policy always rejects. A zero-amount success hides the
+          rejection, and the agent may tell the customer that the refund was done. An uncaught exception
+          carries no category, no retry information and no text that is fit for the customer.
+        documentation: "https://modelcontextprotocol.io/specification/2026-07-28/server/tools"
+
+      - id: "D2T2-06"
+        type: "single"
+        question: "Scenario: Developer Productivity with Claude. The MCP tool `run_query` returns `isError: true` with the text 'Error 1045' when the service account has no access to a table, and with 'Error 2013' when the connection drops. Logs show that the agent repeats each access-denied query four times, which costs about 40 seconds per task. A repeat after a dropped connection usually succeeds. Which change is the most effective?"
+        answers:
+          - { value: "Return an error category and an `isRetryable` flag: false with the missing access for 1045, true for 2013", correct: true }
+          - { value: "Limit the agent loop to one attempt per tool call so that no failed query runs a second time", correct: false }
+          - { value: "Add a wait with exponential backoff inside the tool so that every failed query is repeated more slowly", correct: false }
+          - { value: "Add a table of the driver error codes to the system prompt and keep it in step with the server", correct: false }
+        explanation: >-
+          The agent wastes retries because the opaque codes do not say which failure can succeed on a repeat.
+          Structured metadata from the tool, which knows the cause, lets the agent stop at once on the permission
+          error and still retry the dropped connection. A limit of one attempt also removes the useful retry for the
+          transient error. Backoff for every failure repeats the non-retryable query too, only more slowly. A code
+          table in the system prompt can work for a while, but it duplicates server knowledge and goes stale when the
+          server changes.
+        documentation: "https://www.anthropic.com/research/writing-tools-for-agents"
+
+      - id: "D2T2-07"
+        type: "single"
+        question: "Scenario: Multi-Agent Research System. The document analysis subagent reads 12 uploaded reports per task through a `fetch_document` tool. For one or two reports the tool returns `isError: true` with the category transient and `isRetryable: true`, because the document store limits the request rate. The subagent forwards the first such error as its final answer, and the coordinator then delegates all 12 reports again, which costs about 4 minutes per task. Where should this failure be handled?"
+        answers:
+          - { value: "In the coordinator, which receives each transient error at once and sends a new delegation for that single report", correct: false }
+          - { value: "In the `fetch_document` tool, which changes the flag to `isRetryable: false` so that the subagent stops after one attempt", correct: false }
+          - { value: "In the report generation agent, which marks every analysis that is missing from the synthesis as not available", correct: false }
+          - { value: "In the subagent, which repeats the fetch and passes up only the reports that still fail, with the finished analyses and its attempts", correct: true }
+        explanation: >-
+          A rate limit is a transient failure that the subagent can resolve where it happens, with the context and
+          the finished analyses that it already holds. Only what it cannot resolve goes up, together with the partial
+          results and what was attempted, so the coordinator can continue or note the gap without a restart. A
+          coordinator that handles every transient error adds a delegation round trip per report and fills its
+          context with low-level detail. A false `isRetryable` value removes the one retry that would succeed. A
+          marker in the report stage accepts a coverage gap that one repeat would have closed.
+        documentation: "https://www.anthropic.com/research/multi-agent-research-system"
+
+      - id: "D2T2-08"
+        type: "single"
+        question: "Scenario: Customer Support Resolution Agent. When the order database is unreachable, `lookup_order` catches the exception and returns an empty order list as a normal result. During an outage of 20 minutes the agent told 140 customers that they have no orders. Which change fixes the root cause?"
+        answers:
+          - { value: "Return `isError: true` for the outage and also for every empty list, so that the agent always checks a second time", correct: false }
+          - { value: "Return `isError: true` with a transient category for the outage, and keep the empty list for a query that ran and matched nothing", correct: true }
+          - { value: "Add a system prompt rule that the agent must ask the customer to confirm the email address when no order is found", correct: false }
+          - { value: "Add a `count` field to the normal result so that the agent can see that the list holds zero orders", correct: false }
+        explanation: >-
+          An access failure and a valid empty result are different facts: the first means 'unknown, decide about a
+          retry', the second means 'the query ran and nothing matches'. The error flag marks a failed call as a
+          failure and not as odd-looking data, so the agent stops presenting an outage as an answer. An error for
+          every empty list makes the agent retry correct answers. A confirmation question does not help, because the
+          lookup fails for every customer during the outage. A count of zero repeats the same false statement.
+        documentation: "https://code.claude.com/docs/en/agent-sdk/custom-tools#handle-errors"
+
+      - id: "D2T2-09"
+        type: "single"
+        question: "In the Claude Agent SDK, a custom tool on the in-process MCP server has a handler that throws an uncaught exception. What happens?"
+        answers:
+          - { value: "The query ends at once with an error result, and the caller must resume the session", correct: false }
+          - { value: "The SDK calls the handler again up to three times before it reports the failure to Claude", correct: false }
+          - { value: "The tool call returns an empty success result, and the exception goes only to the debug log", correct: false }
+          - { value: "The server turns it into an error result with the raw exception message, and the agent loop continues", correct: true }
+        explanation: >-
+          The in-process MCP server catches the exception and returns it as an error result, so Claude reads the raw
+          exception message and the loop goes on; Claude can retry, use another tool or explain the failure. A handler
+          error does not stop the query. The SDK has no automatic handler retry. The failure is not turned into a
+          success. For this reason a handler should catch errors itself and return `isError: true` (`is_error` in
+          Python) with a message that Claude can act on.
+        documentation: "https://code.claude.com/docs/en/agent-sdk/custom-tools#handle-errors"
+
+      - id: "D2T2-10"
+        type: "single"
+        question: "Scenario: Customer Support Resolution Agent. A customer types the order number as '#48213', and the agent passes this value to `lookup_order`. The tool accepts only the form `ORD-` plus six digits, so it rejects the call before it reaches the order database, which is available. Which error metadata lets the agent react correctly?"
+        answers:
+          - { value: "Category transient, retryable after a wait, with a note that the order service is busy", correct: false }
+          - { value: "Category permission, not retryable, with a note that the agent has no access to the order", correct: false }
+          - { value: "Category validation, not retryable unchanged, with the expected format of the order number", correct: true }
+          - { value: "Category business, not retryable, with a policy text that the agent can give to the customer", correct: false }
+        explanation: >-
+          The input is invalid: the service works, the agent has access and no policy forbids the lookup. A
+          validation error with the expected format is actionable feedback, so the agent corrects the argument, or
+          asks the customer for the full number, and calls again; the unchanged call can never succeed. A transient
+          label makes the agent wait and send the same wrong value again. A permission label makes the agent give up
+          or escalate a lookup that it may do. A business label makes the agent tell the customer about a policy that
+          does not exist.
+        documentation: "https://modelcontextprotocol.io/specification/2026-07-28/server/tools"
+
+  - name: "2.3 Tool distribution and tool_choice"
+    questions:
+      - id: "D2T3-01"
+        type: "single"
+        question: "Scenario: Customer Support Resolution Agent. The agent was connected to every MCP server the company runs and now sees 18 tools. Logs show that in 12% of conversations it calls tools that no support flow needs, such as an inventory adjustment tool and an HR directory lookup, in place of `lookup_order`. All 18 descriptions are detailed and accurate. Which change is the most effective first step?"
+        answers:
+          - { value: "Add few-shot examples to the system prompt that show the correct tool for each of the common support request types", correct: false }
+          - { value: "Reduce the agent's tool set to the four or five tools that its support role needs and remove the unrelated ones", correct: true }
+          - { value: "Put a classifier model in front of the agent that predicts the correct tool and passes its name in the user message", correct: false }
+          - { value: "Rewrite all 18 descriptions so that each one states that the support agent must prefer the four support tools", correct: false }
+        explanation: >-
+          Every extra tool adds a choice the model must reason about, so a large set of tools outside the role lowers
+          selection reliability even when each description is good. Scoping the agent to the few tools of its role
+          removes the wrong choices instead of arguing against them. Few-shot examples and rewritten descriptions only
+          lower the error rate and leave the unneeded tools callable; a classifier is extra infrastructure before the
+          cheap fix was tried.
+        documentation: "https://www.anthropic.com/engineering/writing-tools-for-agents"
+
+      - id: "D2T3-02"
+        type: "single"
+        question: "Scenario: Multi-Agent Research System. All four subagents are defined without a tool list, so each one has the full tool set. In 20% of runs the synthesis subagent starts its own web searches and adds unverified sources to the report, although the coordinator already passed it the collected findings. Which change fixes the root cause?"
+        answers:
+          - { value: "Lower the maximum number of turns of the synthesis subagent so that it has no time left for extra searches", correct: false }
+          - { value: "Add a rule to the synthesis subagent's prompt that it must never search the web and must use the given findings", correct: false }
+          - { value: "Have the coordinator compare each report with the findings and delete every source that it did not pass on", correct: false }
+          - { value: "Give each subagent definition a `tools` list with only the tools of its role, without web search for synthesis", correct: true }
+        explanation: >-
+          A subagent that omits `tools` gets every tool available to subagents, and an agent that holds tools outside
+          its specialization tends to use them. A `tools` list in the definition removes web search from the synthesis
+          agent, so the misuse cannot happen. A prompt rule is probabilistic, a turn limit cuts legitimate work as well,
+          and a coordinator filter repairs the output after the wasted and unverified searches already ran.
+        documentation: "https://code.claude.com/docs/en/agent-sdk/subagents"
+
+      - id: "D2T3-03"
+        type: "single"
+        question: "A request to the Messages API passes three tools. Which `tool_choice` value tells Claude that it must call one of the three tools but leaves the choice of the tool to Claude?"
+        answers:
+          - { value: '`{"type": "any"}`', correct: true }
+          - { value: '`{"type": "auto"}`', correct: false }
+          - { value: '`{"type": "tool", "name": "..."}`', correct: false }
+          - { value: '`{"type": "none"}`', correct: false }
+        explanation: >-
+          `any` means that Claude must use one of the provided tools without a particular tool being forced. `auto`
+          lets Claude decide whether to call a tool at all, so it does not make a call mandatory. `tool` forces the
+          one named tool, and `none` prevents every tool call.
+        documentation: "https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools"
+
+      - id: "D2T3-04"
+        type: "single"
+        question: "Scenario: Multi-Agent Research System. The document analysis subagent receives files of three kinds and has three tools: `extract_paper`, `extract_patent` and `extract_dataset_card`, each with its own schema. The model in use supports forced tool use. In 7% of calls the subagent answers with a prose summary and calls no tool, which breaks the coordinator's parser. The kind of a file is not known before the call. Which configuration solves this?"
+        answers:
+          - { value: 'Set `tool_choice` to `{"type": "tool", "name": "extract_paper"}` and convert the other kinds afterwards', correct: false }
+          - { value: 'Keep `tool_choice` at `{"type": "auto"}` and state in the system prompt that a prose answer is forbidden', correct: false }
+          - { value: 'Set `tool_choice` to `{"type": "any"}` so that a tool call is guaranteed and Claude picks the matching tool', correct: true }
+          - { value: 'Set `tool_choice` to `{"type": "none"}` and ask for JSON text that the coordinator parses with a schema', correct: false }
+        explanation: >-
+          `any` guarantees that the response is a tool call and still lets Claude choose the extraction tool that fits
+          the file. A forced `extract_paper` pushes patents and dataset cards into the wrong schema. `auto` with a
+          prompt rule still allows a text answer some of the time. `none` removes the tools, so the output is free
+          text again.
+        documentation: "https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools"
+
+      - id: "D2T3-05"
+        type: "single"
+        question: |
+          Scenario: Multi-Agent Research System. The document analysis subagent must call `extract_metadata` before any enrichment tool, and its model supports forced tool use. To guarantee this order, a developer wrote the loop below. Every run now ends at the iteration limit, and the log shows eight calls of `extract_metadata` and no enrichment call. What is the correct fix?
+          ```
+          while response.stop_reason == "tool_use":
+              messages = add_tool_results(messages, response)
+              response = client.messages.create(
+                  model=MODEL, tools=TOOLS, messages=messages,
+                  tool_choice={"type": "tool", "name": "extract_metadata"},
+              )
+          ```
+        answers:
+          - { value: "Force `extract_metadata` on the first request only and send the follow-up requests with `tool_choice` set to `auto`", correct: true }
+          - { value: "Keep the forced choice on every request and raise the iteration limit so that the enrichment tools get their turn", correct: false }
+          - { value: "Move `extract_metadata` to the first position of the `tools` array and delete the `tool_choice` parameter again", correct: false }
+          - { value: "Replace the forced choice with `any` on every request so that Claude can reach the enrichment tools as well", correct: false }
+        explanation: >-
+          `tool_choice` applies to the one request that carries it: a forced tool makes Claude call exactly that tool
+          in every response, so the loop can never reach another tool or a final answer. Force the tool for the first
+          step, then process the next steps in follow-up turns with `auto`. A higher limit only repeats the forced
+          call more often. The order of the `tools` array guarantees nothing. `any` on every request no longer
+          guarantees that `extract_metadata` comes first and still never allows a final text answer.
+        documentation: "https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools"
+
+      - id: "D2T3-06"
+        type: "single"
+        question: "Scenario: Multi-Agent Research System. The document analysis subagent has a generic `fetch_url` tool to load the documents that the search subagent found. Logs show that 9% of its calls go to search engine result pages and unrelated sites, which costs tokens and brings unvetted content into the analysis. The search subagent finds about 60 long documents per run, and the analysis subagent loads only the few that a question needs. Which change is the most effective?"
+        answers:
+          - { value: "Keep `fetch_url` and let the coordinator drop every analysis result that cites a URL from outside the document list", correct: false }
+          - { value: "Keep `fetch_url` and add a system prompt rule that the subagent may only open URLs that the coordinator passed to it", correct: false }
+          - { value: "Remove `fetch_url` and paste the full text of every found document into the prompt of the analysis subagent", correct: false }
+          - { value: "Replace `fetch_url` with a `load_document` tool that accepts only document URLs and rejects every other address", correct: true }
+        explanation: >-
+          A constrained tool makes the unwanted action impossible: `load_document` validates its input, so the
+          subagent can still do its job but cannot browse. A prompt rule leaves the generic capability in place and
+          fails some of the time. A coordinator filter acts after the tokens were spent and the content was read.
+          Pasting about 60 long documents into the prompt removes the subagent's ability to load selectively and
+          fills its context.
+        documentation: "https://www.anthropic.com/engineering/writing-tools-for-agents"
+
+      - id: "D2T3-07"
+        type: "single"
+        question: "Scenario: Customer Support Resolution Agent. On a model that supports forced tool use, the first request of every order-status conversation forces `lookup_order` with `tool_choice`. The product team now wants one sentence for the customer, in the same response and before the tool call, that says what the agent checks. The system prompt asks for this sentence, but every forced response starts with the `tool_use` block and holds no text. The application already sends a follow-up when a response holds no tool call. Which change gives the team the sentence?"
+        answers:
+          - { value: "Keep the forced choice and repeat the request for the sentence in capital letters at the top of the system prompt", correct: false }
+          - { value: "Change the forced choice to `{\"type\": \"any\"}`, so that Claude is free to write text before it picks a tool", correct: false }
+          - { value: "Set `tool_choice` to `auto` and tell Claude in the user message to use `lookup_order` in its response", correct: true }
+          - { value: "Keep the forced choice and raise `max_tokens`, so that the response has room for a sentence before the call", correct: false }
+        explanation: >-
+          With `any` or `tool` the API makes the response start with a tool call, so Claude emits no natural-language
+          text before the `tool_use` block, even if the prompt asks for it. With `auto` and an explicit instruction to
+          use the tool, Claude can write the sentence and then call the tool; the existing follow-up covers a rare
+          response without a call. A stronger system prompt cannot change the forced response. `any` has the same
+          effect on text as a forced tool. `max_tokens` limits the length of the output and not its order.
+        documentation: "https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools"
+
+      - id: "D2T3-08"
+        type: "multiple"
+        question: "Which statements about the `tool_choice` parameter of the Messages API are correct? (choose 2)"
+        answers:
+          - { value: "`auto` is the default value when the request provides tools", correct: true }
+          - { value: "`any` makes Claude call each of the provided tools once before it answers", correct: false }
+          - { value: "`none` is the default value when the request provides no tools", correct: true }
+          - { value: "`tool` names a preferred tool that Claude may skip when it judges the tool irrelevant", correct: false }
+          - { value: "`auto` guarantees that the response holds a tool call whenever the request provides tools", correct: false }
+        explanation: >-
+          `auto` is the default when tools are provided, and it lets Claude decide whether to call a tool at all, so
+          it guarantees no call. `none` prevents every tool call and is the default when the request provides no
+          tools. `any` requires one of the tools, not all of them. `tool` forces the named tool; it is not a
+          preference.
+        documentation: "https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools"
+
+      - id: "D2T3-09"
+        type: "single"
+        question: "Scenario: Customer Support Resolution Agent. The team splits the agent into a coordinator with a returns subagent and a billing subagent. The tools are `get_customer`, `lookup_order`, `process_refund` and `escalate_to_human`. Both subagents need the customer record in nearly every request. Only billing cases end in a refund, and a wrong refund costs money. Which tool distribution fits these facts?"
+        answers:
+          - { value: "Give all four tools to both subagents, so that neither of them ever has to hand a case back to the coordinator", correct: false }
+          - { value: "Keep all four tools on the coordinator and let both subagents request each tool call from it in plain text", correct: false }
+          - { value: "Give `get_customer` to both subagents and `process_refund` to billing only, and split the other tools by role", correct: true }
+          - { value: "Give `get_customer` to returns and `process_refund` to billing, and route billing's lookups through the coordinator", correct: false }
+        explanation: >-
+          Scoped access gives each agent the tools of its role plus a limited shared tool for a need that occurs in
+          nearly every request; the money-moving tool stays with the one role that owns refunds. All tools for both
+          subagents puts `process_refund` into an agent that should never use it. Tools on the coordinator only, and a
+          strict one-owner split of `get_customer`, both add a round trip to almost every request for the frequent
+          customer lookup.
+        documentation: "https://code.claude.com/docs/en/agent-sdk/subagents"
+
+      - id: "D2T3-10"
+        type: "single"
+        question: "Scenario: Multi-Agent Research System. The report generation subagent turns the finished synthesis into a cited report and has no document tools. For a citation it often lacks the title or the publication date of a source. It then hands the request back to the coordinator, which invokes the document analysis subagent again. Logs show about 30 such hand-backs per report. In 9 of 10 of them the answer is one stored field of a source that is already in the source catalog; the other requests need a passage to be read again and interpreted. Which change is the most effective?"
+        answers:
+          - { value: "Merge report generation into the document analysis subagent, so that one agent holds the documents and the report", correct: false }
+          - { value: "Tell the report subagent in its prompt to leave out the title or the date of a source when the value is not at hand", correct: false }
+          - { value: "Let the coordinator answer the catalog requests from its own conversation context, without the analysis subagent", correct: false }
+          - { value: "Give the report subagent a read-only `get_source_metadata` tool and keep the re-reading requests with the coordinator", correct: true }
+        explanation: >-
+          A narrow, read-only tool covers the one frequent need of the report role, so about 9 of 10 hand-backs
+          disappear, and the requests that need interpretation still go through the coordinator to the subagent
+          that owns document analysis. A merged agent holds the tools and the context of two roles, which is the
+          over-provisioning that scoped tool access avoids. A coordinator that answers from its own context has no
+          guarantee that it still holds the exact title or date, so a citation can be wrong. A prompt rule to leave
+          out missing fields removes the hand-backs at the cost of incomplete citations.
+        documentation: "https://code.claude.com/docs/en/agent-sdk/subagents"
+
+  - name: "2.4 MCP server integration"
+    questions:
+      - id: "D2T4-01"
+        type: "single"
+        question: "Scenario: Developer Productivity with Claude. Eight engineers work in one repository. The team lead wants Claude Code to offer each of them the same issue-tracker MCP server from one definition that the team maintains together; only the personal access token differs per engineer. With which scope should the server be added?"
+        answers:
+          - { value: "The project scope, which writes the server to `.mcp.json` at the project root", correct: true }
+          - { value: "The user scope, which writes the server to the `~/.claude.json` of one engineer", correct: false }
+          - { value: "The local scope, which stores the server in `~/.claude.json` under the project's path", correct: false }
+          - { value: "No scope: the server goes into `.claude/settings.local.json` of the repository", correct: false }
+        explanation: >-
+          Project-scoped servers are stored in `.mcp.json` at the project root, and the file is meant to be checked in
+          so that the whole team gets the same MCP tools. A user-scoped entry in `~/.claude.json` is private to one
+          account, so each engineer would have to add and maintain a copy. A local-scoped entry is also private to
+          one engineer and loads only in that one project. `.claude/settings.local.json` is a personal, untracked
+          settings file and not where MCP servers are shared.
+        documentation: "https://code.claude.com/docs/en/mcp#mcp-installation-scopes"
+
+      - id: "D2T4-02"
+        type: "single"
+        question: |
+          Scenario: Developer Productivity with Claude. A security review flags the committed `.mcp.json` below. The team still wants one shared server configuration in the repository. Which change is correct?
+          ```
+          {
+            "mcpServers": {
+              "tracker": {
+                "type": "http",
+                "url": "https://tracker.example.com/mcp",
+                "headers": { "Authorization": "Bearer tk_live_9f2c41aa" }
+              }
+            }
+          }
+          ```
+        answers:
+          - { value: "Add `.mcp.json` to `.gitignore` and send the file with the token to each engineer over the team chat", correct: false }
+          - { value: "Store the token base64-encoded in the header value, so that the plain token is not readable in the repository", correct: false }
+          - { value: "Write the header as `Bearer ${TRACKER_TOKEN}` and let each engineer set that variable in their own environment", correct: true }
+          - { value: "Delete the file and ask each engineer to add the server with the token to the personal user scope instead", correct: false }
+        explanation: >-
+          Claude Code expands `${VAR}` references in `.mcp.json`, in `headers` among other fields, so the shared file
+          keeps the server definition and each machine supplies the secret. An ignored file and a per-user setup both
+          give up the shared configuration that the team asked for. Base64 is an encoding, not protection: the token is
+          still in the repository history.
+        documentation: "https://code.claude.com/docs/en/mcp#environment-variable-expansion-in-mcp-json"
+
+      - id: "D2T4-03"
+        type: "single"
+        question: "A `.mcp.json` entry must use the environment variable `API_BASE_URL` when it is set and `https://api.example.com` when it is unset. Which reference does Claude Code expand in this way?"
+        answers:
+          - { value: "`${API_BASE_URL|https://api.example.com}`", correct: false }
+          - { value: "`${API_BASE_URL:-https://api.example.com}`", correct: true }
+          - { value: "`${API_BASE_URL ?? https://api.example.com}`", correct: false }
+          - { value: "`$(API_BASE_URL, https://api.example.com)`", correct: false }
+        explanation: >-
+          Claude Code supports two forms of reference. `${VAR}` expands to the value of the variable, and
+          `${VAR:-default}` expands to the value if the variable is set and to the default if it is unset. The pipe,
+          the `??` operator and the `$( )` form are not part of the documented syntax.
+        documentation: "https://code.claude.com/docs/en/mcp#environment-variable-expansion-in-mcp-json"
+
+      - id: "D2T4-04"
+        type: "single"
+        question: "Scenario: Developer Productivity with Claude. An engineer builds an experimental MCP server for personal notes. She wants it in Claude Code in every project on her machine, and teammates must not get it. Which configuration fits?"
+        answers:
+          - { value: "Add it with `--scope project`, so that it is written to the `.mcp.json` file of the current repository", correct: false }
+          - { value: "Add it with `--scope local`, so that it is stored for the project in which she ran the command", correct: false }
+          - { value: "Add it to `.mcp.json` by hand and list that file in the repository's `.gitignore` afterwards", correct: false }
+          - { value: "Add it with `--scope user`, so that it is stored in her `~/.claude.json` for all her projects", correct: true }
+        explanation: >-
+          A user-scoped server is stored in `~/.claude.json`, loads in all projects of that user and stays private to
+          the account, which is the place for personal and experimental servers. Project scope shares the server with
+          the team through `.mcp.json`. Local scope is private but loads only in the one project. An ignored
+          `.mcp.json` also covers one project only and removes the team's shared file from version control.
+        documentation: "https://code.claude.com/docs/en/mcp#mcp-installation-scopes"
+
+      - id: "D2T4-05"
+        type: "single"
+        question: "Scenario: Developer Productivity with Claude. The agent is configured with three MCP servers: an issue tracker, a documentation index and a database. A task needs an issue, the matching design document and two table definitions. A developer plans a routing layer that activates one server per step, on the assumption that an agent can use one MCP server at a time. Which statement about this plan is accurate?"
+        answers:
+          - { value: "The routing layer is needed, because the server that is listed first in the configuration is the only active one", correct: false }
+          - { value: "The routing layer is not needed: the tools of all connected servers are available to the agent in the same session", correct: true }
+          - { value: "The routing layer is not enough: each server also needs a subagent of its own, because a context holds one server", correct: false }
+          - { value: "The routing layer is not needed: the agent activates the server that a prompt names and unloads the other ones", correct: false }
+        explanation: >-
+          The agent connects to every configured server and discovers the tools of each one, and it can call tools
+          of several servers in one task; the names are namespaced as `mcp__<server>__<tool>`. The position of a
+          server in the configuration does not make it the only active one, and no server is unloaded when a prompt
+          names another one. One context can hold the tools of many servers, so a router or one subagent per server
+          only adds complexity.
+        documentation: "https://code.claude.com/docs/en/agent-sdk/mcp"
+
+      - id: "D2T4-06"
+        type: "single"
+        question: "Scenario: Developer Productivity with Claude. A code-intelligence MCP server offers `find_references`, which resolves aliases and re-exports. Its description is `Search code.` In 9 of 10 usage questions the agent uses Grep and misses the aliased call sites. Other tasks of the agent still need plain text search. Which change is the most effective first step?"
+        answers:
+          - { value: "Remove Grep from the agent's tools, so that the MCP tool is the only way that is left to search the code", correct: false }
+          - { value: "Rename the MCP server to a name that sorts before the built-in tools in the list that the agent receives", correct: false }
+          - { value: "Rewrite the description to state what the tool resolves, what it returns and when to prefer it over text search", correct: true }
+          - { value: "Force `find_references` with `tool_choice` on every request, so that the agent cannot select Grep any more", correct: false }
+        explanation: >-
+          The description is what Claude reads to decide when to call a tool, and two words give it no reason to
+          prefer the MCP tool over a built-in tool that it knows well. A description of capabilities, output and
+          boundaries fixes the selection at its cause. Without Grep the agent loses plain text search that other tasks
+          need. A forced `find_references` call is wrong for every request that is not a usage question. The server
+          name does not rank tools.
+        documentation: "https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools"
+
+      - id: "D2T4-07"
+        type: "single"
+        question: "Scenario: Developer Productivity with Claude. The agent needs two integrations: the widely used commercial issue tracker of the company, for which a maintained MCP server is available, and the team's own release checklist, which lives in an internal service with a unique approval flow. The team has two weeks. Which plan is the best?"
+        answers:
+          - { value: "Use the existing server for the issue tracker and build a custom server only for the release checklist", correct: true }
+          - { value: "Build one custom server for both systems, so that all tool names and descriptions follow one house style", correct: false }
+          - { value: "Use no MCP server and let the agent call the REST interfaces of both systems with `curl` through Bash", correct: false }
+          - { value: "Use the existing server for the issue tracker and move the release checklist into issue tracker tickets", correct: false }
+        explanation: >-
+          A standard integration already exists as a maintained server, so building it again spends the two weeks on a
+          solved problem; custom work belongs to the workflow that only this team has. One custom server for both
+          repeats that existing work for the sake of style. Raw `curl` calls give the agent no described tools and put
+          credentials and request formats into prompts. A change of the team's process to fit the tooling is not an
+          integration decision.
+        documentation: "https://code.claude.com/docs/en/mcp"
+
+      - id: "D2T4-08"
+        type: "single"
+        question: "Scenario: Developer Productivity with Claude. Before nearly every query, the agent spends 10 to 15 calls on the database MCP server's `list_tables` and `describe_table` tools to find out which tables and columns exist. The database has 140 tables, and the schema changes about once a month. Which change to the server is the most appropriate way to remove these exploratory calls?"
+        answers:
+          - { value: "Raise the server's result size limit, so that one `describe_table` call can return every table at once", correct: false }
+          - { value: "Add a retry policy to `list_tables` and `describe_table`, so that failed discovery calls repeat on their own", correct: false }
+          - { value: "Copy the full schema into the description of the query tool, so that it is part of every tool definition", correct: false }
+          - { value: "Expose the schema as an MCP resource, so that the catalog can be read as context before the agent queries", correct: true }
+        explanation: >-
+          Resources are the MCP mechanism for read-only context data such as database schemas: a schema catalog gives
+          the agent the overview of the available data in one read, without exploratory tool calls. A larger result
+          limit keeps the discovery step and changes a tool's contract. Retries address failures, and no call fails
+          here. A schema of 140 tables inside a tool description is sent with every request, also when no query is
+          planned, and exceeds what a description is for.
+        documentation: "https://modelcontextprotocol.io/docs/learn/server-concepts"
+
+      - id: "D2T4-09"
+        type: "multiple"
+        question: "Which statements about MCP resources are correct? (choose 3)"
+        answers:
+          - { value: "A resource is a passive, read-only data source that gives context, such as a database schema or API documentation", correct: true }
+          - { value: "A resource is a function that the model calls to perform an action with side effects, such as a write to a database", correct: false }
+          - { value: "Each resource has a unique URI, and a resource template describes a parameterized URI for flexible queries", correct: true }
+          - { value: "A resource is an instruction template that the user starts explicitly, with arguments, from a command menu", correct: false }
+          - { value: "In Claude Code, a resource of a connected server can be referenced in a prompt with an `@` mention", correct: true }
+        explanation: >-
+          Resources provide read-only access to information for context, each one is identified by a URI (fixed or
+          built from a resource template), and Claude Code lets a user reference them with `@server:protocol://path`.
+          A function with side effects that the model calls is a tool. A user-invoked instruction template is a
+          prompt.
+        documentation: "https://modelcontextprotocol.io/docs/learn/server-concepts"
+
+      - id: "D2T4-10"
+        type: "single"
+        question: "Scenario: Developer Productivity with Claude. The committed `.mcp.json` starts a local MCP server for the analytics database, and its `env` block sets `DB_PASSWORD` to `${ANALYTICS_DB_PASSWORD}`. The server works for seven engineers. For a new engineer the database rejects the login of every query, and `claude mcp list` prints a missing-variable warning for this server. What is the most likely root cause?"
+        answers:
+          - { value: "A user-scoped server with the same name on that machine takes precedence over the project-scoped entry", correct: false }
+          - { value: "`ANALYTICS_DB_PASSWORD` is not set in that engineer's environment, so the unexpanded reference text is passed on", correct: true }
+          - { value: "The new engineer has not yet approved the project-scoped server, so Claude Code starts it without the `env` block", correct: false }
+          - { value: "The shared database password expired, so it must be changed and then committed again for the whole team", correct: false }
+        explanation: >-
+          When a referenced variable is unset and has no default, the config still loads: Claude Code reports a
+          missing-variable warning and uses the unexpanded `${VAR}` text as-is, which the database rejects as a
+          password. An unapproved project server stays at pending approval and is not connected, so it runs no
+          query. A user-scoped server does not outrank a project-scoped one and would not explain the warning. An
+          expired password would fail for all eight engineers, and a secret is never committed.
+        documentation: "https://code.claude.com/docs/en/mcp#environment-variable-expansion-in-mcp-json"
+
+  - name: "2.5 Built-in tools"
+    questions:
+      - id: "D2T5-01"
+        type: "single"
+        question: "Scenario: Developer Productivity with Claude. An engineer asks the agent which code calls the function `calculateTax` in a repository of 2,400 source files. The agent has Read, Write, Bash, Grep and Glob. Which tool should it use first?"
+        answers:
+          - { value: "Glob with the pattern `**/*calculateTax*`, to list the files that belong to the function", correct: false }
+          - { value: "Read on each file under `src/`, to inspect every file for a call of the function", correct: false }
+          - { value: "Grep with the pattern `calculateTax`, to search the contents of the files for the name", correct: true }
+          - { value: "Bash with the test suite, to collect the callers from the stack traces of the tests", correct: false }
+        explanation: >-
+          Grep searches file contents for a pattern, which is exactly the question of who mentions a function name.
+          Glob matches file paths, so it finds files named after the function and no call sites. Reading 2,400 files
+          fills the context long before the answer. Stack traces show only the paths that the tests happen to
+          execute.
+        documentation: "https://code.claude.com/docs/en/tools-reference#grep-tool-behavior"
+
+      - id: "D2T5-02"
+        type: "single"
+        question: "Scenario: Developer Productivity with Claude. Before it generates boilerplate for a new component test, the agent must list every existing test file of the form `<name>.test.tsx`, at any depth of the repository. Which tool call fits this task?"
+        answers:
+          - { value: "Grep with the pattern `test`, which returns each file that contains the word", correct: false }
+          - { value: "Glob with the pattern `**/*.test.tsx`, which matches the file paths at any depth", correct: true }
+          - { value: "Read on the repository root, which returns the directory tree with all its files", correct: false }
+          - { value: "Grep with the pattern `describe`, which returns each file with a test suite", correct: false }
+        explanation: >-
+          Glob finds files by name pattern, and `**` matches directories recursively, so `**/*.test.tsx` lists exactly
+          the wanted files. Grep searches contents: the word `test` or `describe` appears in many files that are not
+          test files and is missing from some that are. Read reads files, not directories.
+        documentation: "https://code.claude.com/docs/en/tools-reference#glob-tool-behavior"
+
+      - id: "D2T5-03"
+        type: "single"
+        question: "Scenario: Developer Productivity with Claude. In a configuration module of 1,200 lines, the agent must change `REQUEST_TIMEOUT_MS = 3000` to `5000`. The agent has read the file, and that line occurs exactly once. Which tool is the right choice for the change?"
+        answers:
+          - { value: "Write, with the complete new content of the 1,200-line file as its input", correct: false }
+          - { value: "Bash, with a `sed` command that replaces `3000` in every file of the directory", correct: false }
+          - { value: "Grep, with the old value as the pattern and the new value as the replacement", correct: false }
+          - { value: "Edit, with the unique line as the old text and the changed line as the new text", correct: true }
+        explanation: >-
+          Edit performs an exact string replacement and is the tool for a targeted change; the line is unique, so the
+          match is unambiguous. Write replaces the whole file, so 1,200 lines must be reproduced without error for a
+          one-line change. The `sed` command changes every `3000` in every file. Grep searches contents and modifies
+          nothing.
+        documentation: "https://code.claude.com/docs/en/tools-reference#edit-tool-behavior"
+
+      - id: "D2T5-04"
+        type: "single"
+        question: "Scenario: Developer Productivity with Claude. A generated fixture file holds 40 byte-identical record blocks one after another. The agent must change one field in the 17th block only. Each Edit attempt fails because the old text matches more than once, and the lines before and after every block are identical as well, so no text in the file belongs to the 17th block alone. What is the reliable way to make the change?"
+        answers:
+          - { value: "Read the full file, change the 17th block in the content, and save the complete result with Write", correct: true }
+          - { value: "Repeat the Edit call with `replace_all: true`, so that the non-unique match is no longer an error", correct: false }
+          - { value: "Repeat the same Edit call until the tool selects the 17th of the 40 matching blocks by itself", correct: false }
+          - { value: "Use Glob to locate the 17th block, then pass the returned position to the next Edit call", correct: false }
+        explanation: >-
+          Edit needs old text that pins down one occurrence; when no unique anchor exists, the fallback is to Read the
+          full content and Write the modified file as a whole. `replace_all` removes the error but changes all 40
+          blocks. An identical call fails in the identical way. Glob matches file paths and knows nothing about
+          positions inside a file.
+        documentation: "https://code.claude.com/docs/en/tools-reference#edit-tool-behavior"
+
+      - id: "D2T5-05"
+        type: "single"
+        question: "Scenario: Developer Productivity with Claude. The agent calls Edit with the old text `return null;` to fix one function. The call fails: the text occurs in six functions of the file. Only the occurrence in `parseHeader` must change, and the lines around it differ from the other five. What should the agent do next?"
+        answers:
+          - { value: "Set `replace_all: true` in the Edit call, because the tool then accepts a text that matches six times", correct: false }
+          - { value: "Shorten the old text to `null`, because a shorter text is easier for the tool to locate in the file", correct: false }
+          - { value: "Extend the old text with lines of `parseHeader` around the statement, so that it matches exactly once", correct: true }
+          - { value: "Send the same Edit call a second time, because a match error of this kind is usually transient", correct: false }
+        explanation: >-
+          The old text of an Edit must appear exactly once; more surrounding context from the target function makes
+          the match unique and keeps the change targeted. `replace_all` changes all six functions. A shorter text
+          matches even more places. The error is deterministic, so a retry returns the same failure.
+        documentation: "https://code.claude.com/docs/en/tools-reference#edit-tool-behavior"
+
+      - id: "D2T5-06"
+        type: "single"
+        question: "Scenario: Developer Productivity with Claude. An engineer asks how a refund amount is calculated in a legacy system of 3,000 files. The agent starts to Read every file under `src/` in alphabetical order. After 140 files its context is nearly full and it has not reached the refund code. Which approach should replace this one?"
+        answers:
+          - { value: "Glob all source files first, then Read them in batches of 50 and summarize every batch before the next one", correct: false }
+          - { value: "Grep for refund-related names to find an entry point, then Read those files and follow their imports step by step", correct: true }
+          - { value: "Switch to a model with a larger context window, so that all 3,000 files fit into one session of the agent", correct: false }
+          - { value: "Start one subagent per top-level directory and let each one write a summary of every file in that directory", correct: false }
+        explanation: >-
+          Understanding is built incrementally: a content search finds where the topic lives, and Read then follows
+          the imports and calls from that entry point, so only relevant files enter the context. Batches with
+          summaries still read all 3,000 files. A larger window delays the same problem and spreads attention over
+          irrelevant code. A subagent per directory is a large effort that summarizes everything where one flow was
+          asked for.
+        documentation: "https://code.claude.com/docs/en/how-claude-code-works"
+
+      - id: "D2T5-07"
+        type: "single"
+        question: "Scenario: Developer Productivity with Claude. The agent must find every usage of the internal function `fetchUser` before a signature change. A Grep for `fetchUser` returns 3 files. The engineer knows that 180 files import the wrapper module `lib/api/index.ts`, which re-exports the function under other names. What should the agent do next?"
+        answers:
+          - { value: "Report that the function has three usages, because a content search over the whole repository is complete", correct: false }
+          - { value: "Read all 180 files that import the wrapper module and look for calls that seem to fetch a user", correct: false }
+          - { value: "Glob for files with `user` in the name, because the callers are likely to be user-related modules", correct: false }
+          - { value: "Read the wrapper to list every name under which it exports the function, then Grep for each of them", correct: true }
+        explanation: >-
+          A text search finds only the literal name, and a wrapper can export the same function under other names; the
+          agent first identifies all exported names and then searches for each one. A report of three usages ignores
+          the evidence in the request. Reading 180 files costs far more context than a few searches and depends on
+          guesses. File names say nothing about which code calls a function.
+        documentation: "https://code.claude.com/docs/en/tools-reference#grep-tool-behavior"
+
+      - id: "D2T5-08"
+        type: "multiple"
+        question: "Scenario: Developer Productivity with Claude. For which of these tasks is Grep, and not Glob, the right built-in tool? (choose 2)"
+        answers:
+          - { value: "Locate the code that produces the error message `Payment declined: code 51`", correct: true }
+          - { value: "List every file in the repository whose name ends with `.config.js`", correct: false }
+          - { value: "Find every file that contains an import of the deprecated module `legacy-http`", correct: true }
+          - { value: "Find the migration files whose names start with the prefix `2025_`", correct: false }
+          - { value: "List all Markdown files that are stored anywhere below the `docs/` directory", correct: false }
+        explanation: >-
+          Grep searches file contents, so it locates an error message string and import statements. The other three
+          tasks select files by name, extension or location, which is path pattern matching and the job of Glob.
+          Patterns such as `**/*.config.js`, `**/2025_*` and `docs/**/*.md` do this without a look into any file.
+        documentation: "https://code.claude.com/docs/en/tools-reference#grep-tool-behavior"
+
+      - id: "D2T5-09"
+        type: "single"
+        question: "The Grep tool of Claude Code has three output modes. Which mode returns the matching lines together with the file and the line number?"
+        answers:
+          - { value: "`files_with_matches`", correct: false }
+          - { value: "`count`", correct: false }
+          - { value: "`content`", correct: true }
+          - { value: "`lines_with_context`", correct: false }
+        explanation: >-
+          `content` returns the matching lines with file and line number. `files_with_matches` is the default and
+          returns file paths only, without line content. `count` returns the number of matches per file.
+          `lines_with_context` is not one of the three modes.
+        documentation: "https://code.claude.com/docs/en/tools-reference#grep-tool-behavior"
+
+      - id: "D2T5-10"
+        type: "single"
+        question: "Scenario: Developer Productivity with Claude. The agent calls Edit on a Makefile that it read much earlier in a long session. It typed the old text from memory, with four spaces as indentation. The tool answers that the text was not found, although the engineer sees the same statement in the file, indented with a tab. What is the most likely root cause, and the fix?"
+        answers:
+          - { value: "Edit matches the old text exactly, whitespace included, so the agent must Read the file again and copy the exact text", correct: true }
+          - { value: "Edit cannot change files without a file extension, so the agent must rewrite the Makefile with a Bash command", correct: false }
+          - { value: "Edit matches the first occurrence only, so the agent must set `replace_all: true` to reach the indented statement", correct: false }
+          - { value: "Edit searches with a regular expression, so the agent must escape the special characters in the old text first", correct: false }
+        explanation: >-
+          Edit is an exact string replacement: the old text must appear in the file exactly as written, and one
+          character of whitespace difference is enough to miss. A fresh Read gives the exact text, with the tab.
+          `replace_all` concerns a text that matches several times, not one that matches zero times. Edit does not
+          interpret a regular expression, and it does not depend on a file extension.
+        documentation: "https://code.claude.com/docs/en/tools-reference#edit-tool-behavior"

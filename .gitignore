@@ -1,0 +1,39 @@
+
+###> symfony/framework-bundle ###
+/.env.local
+/.env.local.php
+/.env.*.local
+/config/secrets/*/*.decrypt.private.php
+!/config/secrets/dev/dev.decrypt.private.php
+!/config/secrets/test/test.decrypt.private.php
+/public/bundles/
+/var/
+/vendor/
+###< symfony/framework-bundle ###
+/tools/frankenphp
+/tools/tailwindcss
+/tools/*.download
+/tools/composer.phar
+# The site values of a real deployment (deploy/site.env.example shows the keys).
+/deploy/site.env
+
+###> phpunit/phpunit ###
+/phpunit.xml
+/.phpunit.cache/
+###< phpunit/phpunit ###
+
+###> friendsofphp/php-cs-fixer ###
+/.php-cs-fixer.php
+/.php-cs-fixer.cache
+###< friendsofphp/php-cs-fixer ###
+# Private question packs (no public licence): never commit them. bin/deploy copies them into the build.
+/banks-private/
+
+###> symfony/asset-mapper ###
+/public/assets/
+/assets/vendor/
+###< symfony/asset-mapper ###
+
+###> symfonycasts/tailwind-bundle ###
+/var/tailwind/
+###< symfonycasts/tailwind-bundle ###

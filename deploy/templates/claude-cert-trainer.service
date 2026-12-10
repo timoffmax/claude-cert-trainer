@@ -1,0 +1,117 @@
+# claude-cert-trainer: the Claude Architect exam trainer, served by one FrankenPHP binary on
+# https://@BIND_ADDRESS@:@PORT@ (LAN only).
+# Template: deploy/render-site fills the placeholders from deploy/site.env (bin/deploy runs it in the build).
+# install.sh links /etc/systemd/system/claude-cert-trainer.service to the rendered file; ensure-running (root cron) starts
+# it after boot, because on a data volume that mounts late the symlink dangles while systemd loads its units.
+#
+# Layout under APP_ROOT: bin/frankenphp, app/ (the code) and etc/ (Caddyfile, php.d/) are 0:0 and read-only here;
+# credentials/ (0:0 0700) is read by systemd only; data/ (claudecerttrainer 0700) is the only writable path:
+# db/cert.sqlite, backups/, var/{cache,share,log}, home/ and caddy/.
+#
+# Older systemd (249) traps (the unit also runs on 249):
+# - LoadCredentialEncrypted= and systemd-creds need 250; 249 ignores an unknown key with only a warning, so the
+#   unit would start without its secret. The credentials use LoadCredential= from plain 0600 files.
+# - ProtectProc=, ProtectKernelTunables= and ProtectControlGroups= each mount the host /run back over
+#   TemporaryFileSystem=/run:ro, so none of them is set. Hiding /run (dbus, systemd and other sockets) matters
+#   more: as an unprivileged user this unit cannot write /proc/sys or the cgroup files anyway.
+# - Even a "+" ExecStartPre runs inside the empty /run, so no start check can read the host /run.
+# - %d (the credentials directory specifier) is refused; the app reads $CREDENTIALS_DIRECTORY from the
+#   environment instead (.env.prod).
+[Unit]
+Description=claude-cert-trainer: Claude Architect exam trainer (@SITE_LABEL@, port @PORT@)
+Wants=network-online.target
+After=network-online.target
+RequiresMountsFor=@APP_ROOT@
+# Every start runs a backup first (ExecStartPre), into data/backups/pre-start/ with its own limit of 10 copies, so
+# no start ever prunes the daily copies. After 5 failed starts in an hour the unit is failed: systemd would allow a
+# manual start again after the hour, but ensure-running never starts a failed unit, so it stays down until
+# "systemctl reset-failed claude-cert-trainer.service".
+StartLimitIntervalSec=3600
+StartLimitBurst=5
+
+[Service]
+Type=exec
+User=claudecerttrainer
+Group=claudecerttrainer
+WorkingDirectory=@APP_ROOT@/app
+# Keep the Environment= lines equal in claude-cert-trainer-backup.service (tests/Deploy/DeployFilesTest.php checks it).
+Environment=APP_ENV=prod
+Environment=APP_CACHE_DIR=@APP_ROOT@/data/var/cache
+Environment=APP_SHARE_DIR=@APP_ROOT@/data/var/share
+Environment=APP_LOG_DIR=@APP_ROOT@/data/var/log
+Environment=DATABASE_URL=sqlite:///@APP_ROOT@/data/db/cert.sqlite
+Environment=BACKUP_DIR=@APP_ROOT@/data/backups
+Environment=PHP_INI_SCAN_DIR=@APP_ROOT@/etc/php.d
+Environment=HOME=@APP_ROOT@/data/home
+# Caddy keeps its state under XDG_*: the local CA and the https certificates (caddy/pki, caddy/certificates),
+# the instance id and the locks; persist_config off writes no config there.
+Environment=XDG_DATA_HOME=@APP_ROOT@/data/caddy/data
+Environment=XDG_CONFIG_HOME=@APP_ROOT@/data/caddy/config
+# The Go runtime collects garbage harder near this soft limit, well under MemoryMax=.
+Environment=GOMEMLIMIT=300MiB
+# systemd copies this file into a private $CREDENTIALS_DIRECTORY for this unit; .env.prod points APP_SECRET_FILE
+# there. The accounts live in the database (app_user).
+LoadCredential=app_secret:@APP_ROOT@/credentials/app_secret
+# The prod kernel never checks its cache for changes, so any console command would boot the container of the
+# previous deploy. The old cache goes first; the warmup builds the new one before any other command runs.
+ExecStartPre=/bin/rm -rf @APP_ROOT@/data/var/cache/prod
+ExecStartPre=@APP_ROOT@/bin/frankenphp php-cli @APP_ROOT@/app/bin/console cache:warmup
+# A copy of the database before the migrations change it (does nothing on the first start, with no database). It
+# goes to the pre-start folder and prunes only that folder. It is a copy only, with no fixes export: the export loads
+# the entities, whose mapping may already need a column that the migrations add next.
+ExecStartPre=@APP_ROOT@/bin/frankenphp php-cli @APP_ROOT@/app/bin/console app:db:backup --pre-start
+ExecStartPre=@APP_ROOT@/bin/frankenphp php-cli @APP_ROOT@/app/bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration
+# "-": a failed bank import is logged in the journal and the app still starts on the stored questions. Only this
+# line has it; a failed migration still stops the start.
+ExecStartPre=-@APP_ROOT@/bin/frankenphp php-cli @APP_ROOT@/app/bin/console app:bank:import --if-changed
+ExecStart=@APP_ROOT@/bin/frankenphp run --config @APP_ROOT@/etc/Caddyfile --adapter caddyfile
+Restart=on-failure
+RestartSec=30
+TimeoutStopSec=15
+KillMode=control-group
+
+# Files: owner-only modes, a private /tmp, a read-only system, no /home, an empty read-only /run.
+UMask=0077
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+TemporaryFileSystem=/run:ro
+# SQLite in WAL mode needs write access for readers too (the -shm file).
+ReadWritePaths=@APP_ROOT@/data
+# The credential sources are read by systemd, never by the app. EXTRA_INACCESSIBLE_PATHS adds the folders of
+# other apps on the server ("-": no error when that folder does not exist).
+InaccessiblePaths=@INACCESSIBLE_PATHS@
+# Privileges: none to gain or keep.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+PrivateDevices=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectClock=yes
+ProtectHostname=yes
+# IPv4 for the listener and AF_UNIX for local sockets only: no IPv6, no netlink, no packet sockets.
+RestrictAddressFamilies=AF_INET AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+# Go needs no writable and executable memory, and php.d/app.ini turns both PHP JITs off.
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+# The app only accepts connections: connect() is removed (EPERM), so it cannot open any outbound connection,
+# also not to other local services on the server. @resources goes too, so the Go runtime's setrlimit() call
+# gets EPERM (LimitNOFILE= below sets the limit). After a change here, read the journal for SIGSYS and EPERM.
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources connect
+SystemCallErrorNumber=EPERM
+
+# The LAN only: other interfaces (for example a VPN or tunnel interface), loopback and the internet are dropped.
+IPAddressAllow=@LAN_CIDR@
+IPAddressDeny=any
+
+LimitNOFILE=4096
+MemoryMax=384M
+TasksMax=64
+
+[Install]
+WantedBy=multi-user.target

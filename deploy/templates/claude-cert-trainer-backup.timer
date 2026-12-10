@@ -1,0 +1,14 @@
+# claude-cert-trainer-backup.timer: starts claude-cert-trainer-backup.service once a day. Installed as a symlink by
+# install.sh; ensure-running starts the timer after the data volume is mounted.
+[Unit]
+Description=claude-cert-trainer-backup: daily at 03:30
+RequiresMountsFor=@APP_ROOT@
+
+[Timer]
+OnCalendar=*-*-* 03:30:00
+# A run missed while the server was off happens at the next boot (after ensure-running starts the timer).
+Persistent=true
+RandomizedDelaySec=10min
+
+[Install]
+WantedBy=timers.target

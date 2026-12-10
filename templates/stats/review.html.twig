@@ -1,0 +1,67 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Review{% endblock %}
+
+{% block width %}max-w-5xl{% endblock %}
+
+{% block body %}
+    <h1>Review</h1>
+
+    <p class="hint">
+        Every question you answered has a box. A right answer moves it one box up, a wrong answer back to box 1. The
+        higher the box, the longer the wait until the question is due again. Only the first answer of a question per
+        day ({{ timezone }}) moves it, and only scored answers of finished or expired attempts count.
+    </p>
+
+    <div class="grid gap-4 md:grid-cols-2">
+        <section class="card review-summary md:mb-0">
+            <h2>Due</h2>
+            <dl class="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1">
+                <dt>Due now</dt><dd class="review-due m-0 font-bold">{{ due_count }}</dd>
+                <dt>Due in the next {{ upcoming_days }} days</dt><dd class="review-upcoming m-0">{{ upcoming_count }}</dd>
+            </dl>
+        </section>
+
+        <section class="card review-start md:mb-0">
+            <h2>Review run</h2>
+            {% if open_attempt and (not open_attempt.isExpiredAt(now)) and (due_count > 0) %}
+                <p class="alert alert-notice start-warning">
+                    A quiz is still open (started {{ open_attempt.startedAt|date('Y-m-d H:i') }} UTC). {% include 'quiz/_new_start_effect.html.twig' with {attempt: open_attempt, starter: 'a review'} only %}
+                </p>
+            {% endif %}
+            <form class="review-form flex flex-col gap-3 sm:flex-row sm:items-end" method="post" action="{{ path('app_review_start') }}">
+                <input type="hidden" name="_token" value="{{ csrf_token('review-start') }}">
+                <label class="grid gap-1 font-medium">Questions ({{ min_length }}-{{ max_length }})
+                    <input class="sm:w-28" type="number" name="length" min="{{ min_length }}" max="{{ max_length }}" placeholder="{{ default_length }}">
+                </label>
+                <button type="submit" class="btn btn-primary"{% if due_count == 0 %} disabled{% endif %}>
+                    Review ({{ due_count }} due)
+                </button>
+            </form>
+            <p class="hint mb-0">The run takes the most overdue questions, asks them in a random order and shows the feedback after each answer.</p>
+        </section>
+    </div>
+
+    <div class="mt-6 sm:overflow-x-auto sm:rounded-2xl sm:border sm:border-line sm:bg-surface">
+        <table class="review-boxes data-table stack-table">
+            <thead>
+                <tr>
+                    <th scope="col">Box</th>
+                    <th scope="col">Next review after</th>
+                    <th scope="col">Questions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for box, count in box_counts %}
+                    <tr class="review-box-row">
+                        <td>Box {{ box }}</td>
+                        <td class="meta max-sm:text-sm" data-label="Next review after">{{ box_days[box] }} {{ box_days[box] == 1 ? 'day' : 'days' }}</td>
+                        <td class="meta max-sm:text-sm" data-label="Questions">{{ count }}</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <p class="link-line mt-6"><a class="tap-link" href="{{ path('app_weak') }}">Weak questions and drill</a></p>
+{% endblock %}

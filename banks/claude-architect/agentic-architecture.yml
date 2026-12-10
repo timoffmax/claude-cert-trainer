@@ -1,0 +1,1137 @@
+categories:
+  - name: "1.1 Agentic loops"
+    questions:
+      - id: "D1T1-01"
+        type: "single"
+        question: "A Messages API response has `stop_reason` set to `tool_use`. Its content holds a text block (`I will look up the order.`) and then one `tool_use` block for a tool that your code runs. What must the application do next?"
+        answers:
+          - { value: "Show the text block to the user and close the turn, because the model has already answered", correct: false }
+          - { value: "Run the tool, add the response content as an assistant message, and send a `tool_result` block", correct: true }
+          - { value: "Send the same request again without changes, so that the model produces its final answer", correct: false }
+          - { value: "Send the text block back as a new user message that asks the model to continue its work", correct: false }
+        explanation: >-
+          `tool_use` means that Claude waits for a tool that the application runs: the loop executes it, keeps the
+          assistant content in the history and returns a `tool_result` so the model can decide the next step. The text
+          block is only a comment that comes with the call, not a final answer. The same request sent again does not
+          run the tool, and the text sent back as a user message leaves the `tool_use` block without a result.
+        documentation: "https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls"
+
+      - id: "D1T1-02"
+        type: "single"
+        question: "Scenario: Customer Support Resolution Agent. A prototype drives the Messages API with its own loop, which stops as soon as a response contains a text block. Logs show that 18% of conversations end with a message such as `Let me check that order for you`, and the same response holds a `lookup_order` call that never ran. Which change fixes the root cause?"
+        answers:
+          - { value: "Add a system prompt rule that forbids any text in a response that also calls a tool", correct: false }
+          - { value: "Set `tool_choice` to `any`, so that every response of the agent contains a tool call", correct: false }
+          - { value: "Raise `max_tokens`, so that the model has room to finish the tool call and the answer", correct: false }
+          - { value: "Test `stop_reason` instead of the text: continue on `tool_use` and finish on `end_turn`", correct: true }
+        explanation: >-
+          A response can hold text and a `tool_use` block together, so the presence of text says nothing about
+          completion; `stop_reason` is the structured signal that separates a tool request from a finished turn. The
+          prompt rule only lowers the rate and leaves the faulty check in place. A forced tool call on every response
+          means the agent can never give its final answer. The tool call was complete in the logs, so the output limit
+          is not the problem.
+        documentation: "https://platform.claude.com/docs/en/agents-and-tools/tool-use/how-tool-use-works"
+
+      - id: "D1T1-03"
+        type: "single"
+        question: |
+          Scenario: Developer Productivity with Claude. A colleague wrote this loop for a codebase exploration agent. After the first tool call the API rejects the next request with a 400 error.
+          ```
+          messages = [{"role": "user", "content": task}]
+          while True:
+              response = client.messages.create(
+                  model=MODEL, max_tokens=2048, tools=TOOLS, messages=messages)
+              if response.stop_reason != "tool_use":
+                  break
+              results = run_tools(response.content)
+              messages = [messages[0], {"role": "user", "content": results}]
+          ```
+          Which change makes the loop correct?
+        answers:
+          - { value: "Append the response content as an assistant message and then the tool results, and keep all earlier messages", correct: true }
+          - { value: "Change the exit test to `response.stop_reason == \"end_turn\"` and leave the handling of the messages as it is", correct: false }
+          - { value: "Write the tool results into the system prompt of the next request, so that they survive each loop iteration", correct: false }
+          - { value: "Convert the tool results of the last round to a plain text summary and send it together with the original task", correct: false }
+        explanation: >-
+          The model is stateless between requests: it can reason about the next action only when the history holds its
+          own `tool_use` blocks followed by the matching `tool_result` blocks, plus everything before them. The last
+          line drops the assistant turn and all earlier rounds, so the results have no call to belong to. A different
+          exit test does not restore the history. The system prompt and a text summary both break the link between a
+          call and its result, and both still lose the earlier rounds.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons#tool-use"
+
+      - id: "D1T1-04"
+        type: "single"
+        question: "In the Messages API, where does the application put the output of a tool that it ran for Claude?"
+        answers:
+          - { value: "In a message with the role `tool`, with one such message for each executed tool call", correct: false }
+          - { value: "In the `system` parameter of the next request, after the original system prompt text", correct: false }
+          - { value: "In a `user` message, as `tool_result` blocks that carry the matching `tool_use_id`", correct: true }
+          - { value: "In the last `assistant` message, appended after the `tool_use` blocks that it answers", correct: false }
+        explanation: >-
+          Tool results go back in a `user` message as `tool_result` blocks, and each block names the `id` of the
+          `tool_use` block that it answers. The Claude API has no `tool` role; tools are part of the `user` and
+          `assistant` message structure. The system prompt is not part of the conversation turns. The `assistant`
+          message holds what the model produced and goes back unchanged.
+        documentation: "https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls"
+
+      - id: "D1T1-05"
+        type: "single"
+        question: "Scenario: Customer Support Resolution Agent. The first version runs a fixed sequence in code for every request: `get_customer`, then `lookup_order`, then `process_refund` or `escalate_to_human`. About 35% of contacts are account or billing questions with no order, and they fail at `lookup_order`. New request types appear every week. Which approach fits this workload best?"
+        answers:
+          - { value: "Add one more fixed tool sequence to the code for each request type that the logs reveal", correct: false }
+          - { value: "Put a keyword classifier before the agent that selects one of several fixed tool sequences", correct: false }
+          - { value: "Make `lookup_order` return an empty success result, so that the fixed sequence can go on", correct: false }
+          - { value: "Give Claude the tools in an agentic loop and let it choose each next call from the context", correct: true }
+        explanation: >-
+          The requests are ambiguous and open-ended, which is the case for model-driven control: Claude reads the
+          conversation and the earlier tool results and decides which tool, if any, comes next. More fixed sequences
+          and a keyword classifier are both pre-configured decision trees that fall behind every new request type. An
+          empty success result hides the failure and sends requests without an order down the refund path.
+        documentation: "https://www.anthropic.com/research/building-effective-agents"
+
+      - id: "D1T1-06"
+        type: "single"
+        question: "Scenario: Developer Productivity with Claude. An exploration agent runs its loop as `for i in range(5)` and returns the last text that it saw. Typical questions about the legacy system need 12 to 20 `Grep` and `Read` calls. Engineers report answers that stop in the middle of an investigation and are presented as final. Which change is the most effective?"
+        answers:
+          - { value: "Raise the fixed limit from 5 to 10 iterations and keep the rest of the loop logic unchanged", correct: false }
+          - { value: "Loop until `stop_reason` is no longer `tool_use`, and keep a high limit only as a safety net", correct: true }
+          - { value: "Tell the model in the system prompt that it must finish every investigation in five tool calls", correct: false }
+          - { value: "Split every question in code into parts of five tool calls and join the partial text answers", correct: false }
+        explanation: >-
+          The model signals completion through `stop_reason`, so the loop must run until the model stops asking for
+          tools; a limit belongs only behind that check, as a guard that reports an unfinished run as unfinished. A
+          limit of 10 still cuts off tasks that need 12 to 20 calls. The prompt rule makes the model stop early with
+          less evidence. A split in code cannot know where an investigation divides and loses the context between
+          parts.
+        documentation: "https://code.claude.com/docs/en/agent-sdk/agent-loop"
+
+      - id: "D1T1-07"
+        type: "multiple"
+        question: "A team reviews the termination logic of an agent loop that it built on the Messages API. Which three practices are anti-patterns when they serve as the primary signal that the task is finished? (choose 3)"
+        answers:
+          - { value: "Search the assistant text for phrases such as `task complete` or `all done`", correct: true }
+          - { value: "Continue while `stop_reason` is `tool_use` and stop when it is `end_turn`", correct: false }
+          - { value: "Stop after a fixed number of iterations, whatever the last `stop_reason` was", correct: true }
+          - { value: "End the loop as soon as a response contains a text content block", correct: true }
+          - { value: "Keep a generous iteration limit as a guard beside the `stop_reason` check", correct: false }
+        explanation: >-
+          The documented loop is keyed on `stop_reason`: it continues on `tool_use` and ends when the model finishes
+          its turn. Phrases in free text vary and can appear in the middle of the work. A fixed iteration count cuts
+          off long tasks and wastes calls on short ones. A text block often comes together with a `tool_use` block. A
+          limit that only guards against a runaway loop, next to the `stop_reason` check, is a sound stopping
+          condition and not an anti-pattern.
+        documentation: "https://platform.claude.com/docs/en/agents-and-tools/tool-use/how-tool-use-works"
+
+      - id: "D1T1-08"
+        type: "single"
+        question: "Scenario: Multi-Agent Research System. A synthesis agent uses a loop with two branches: `tool_use` runs the tools, and every other `stop_reason` returns the text as the final report. About 4% of reports end in the middle of a sentence, and the logs show `stop_reason: max_tokens` for exactly those runs. Which change fixes the root cause?"
+        answers:
+          - { value: "Tell the agent in its system prompt to write shorter reports that stay inside the limit", correct: false }
+          - { value: "Detect a report that ends without final punctuation and ask the agent for the full text", correct: false }
+          - { value: "Handle `max_tokens` as its own case: raise the limit or continue the truncated response", correct: true }
+          - { value: "Allow more loop iterations, so that the agent gets extra turns to complete the report", correct: false }
+        explanation: >-
+          `max_tokens` means that the output was cut off at the request limit, not that the model finished; only
+          `end_turn` marks a natural completion, so the loop needs a separate branch that raises the limit or continues
+          the response. A prompt for shorter reports lowers the rate and leaves truncated output marked as final. A
+          punctuation check parses natural language where a structured field already gives the answer. The loop did
+          not stop on an iteration limit, so more iterations change nothing.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons#max-tokens"
+
+      - id: "D1T1-09"
+        type: "single"
+        question: "Scenario: Customer Support Resolution Agent. In a hand-written loop, each user message with tool results also ends with a text block: `Tool finished, please continue.` In 7% of runs the next response has empty content and `stop_reason: end_turn`, so the customer gets no answer after `lookup_order`. Which change is the most effective first step?"
+        answers:
+          - { value: "Send the tool results as `tool_result` blocks only, with no extra text block after them", correct: true }
+          - { value: "Add each empty `end_turn` response to the history and send the request again as it is", correct: false }
+          - { value: "Treat an empty `end_turn` response as `tool_use` and run one more iteration of the loop", correct: false }
+          - { value: "Raise `max_tokens` from 1024 to 4096, so that the model has room to write its answer", correct: false }
+        explanation: >-
+          Text after every tool result makes the history look as if the user speaks after each tool call, and the
+          model follows that pattern and ends its turn; results that are sent alone remove the cause. An empty response
+          that goes back unchanged does not help, because the model already decided that its turn is complete. An
+          empty response has no tool call to run, so another iteration
+          has nothing to return. The stop reason is `end_turn`, not `max_tokens`, so the output limit is not involved.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons#end-turn"
+
+      - id: "D1T1-10"
+        type: "single"
+        question: "Scenario: Customer Support Resolution Agent. One response contains two `tool_use` blocks, `get_customer` and `lookup_order`. The loop runs only the first block and returns one `tool_result`, and the API answers with a 400 error: tool_use ids were found without tool_result blocks immediately after. The team wants to keep both lookups in one turn because that halves the latency. Which change is correct?"
+        answers:
+          - { value: "Turn off parallel tool calls, so that each response can hold at most one `tool_use` block", correct: false }
+          - { value: "Send two user messages in a row, each of them with the result of one of the two tool calls", correct: false }
+          - { value: "Catch the 400 error and repeat the request until the model asks for a single tool only", correct: false }
+          - { value: "Run every `tool_use` block and return one `tool_result` for each in a single user message", correct: true }
+        explanation: >-
+          Every `tool_use` block in an assistant turn needs its own `tool_result`, and all of them go into the one user
+          message that directly follows that turn. With parallel calls turned off the error goes away, but the latency
+          gain that the team wants is lost. A separate user message for each result is the documented wrong format: it
+          teaches Claude to avoid parallel calls. A retry on the error repeats an invalid request and never returns the
+          missing result.
+        documentation: "https://platform.claude.com/docs/en/agents-and-tools/tool-use/parallel-tool-use"
+
+  - name: "1.2 Coordinator-subagent orchestration"
+    questions:
+      - id: "D1T2-01"
+        type: "single"
+        question: "Scenario: Multi-Agent Research System. The user and the coordinator agreed that the report covers only 2023 to 2025 and leaves out press releases. The coordinator then delegates with the prompt `Find sources on grid-scale battery storage`. The web search subagent returns many sources from 2019 and several press releases. What is the most likely root cause?"
+        answers:
+          - { value: "The search tool of the subagent has no date filter, so it cannot leave out older sources", correct: false }
+          - { value: "The subagent starts with a fresh context and got only the delegation prompt, without the limits", correct: true }
+          - { value: "The context of the subagent was compacted during the search, and the limits were dropped", correct: false }
+          - { value: "The subagent runs on a smaller model that does not follow date and source limits reliably", correct: false }
+        explanation: >-
+          A subagent does not inherit the coordinator's conversation: the prompt that the coordinator writes is the
+          only channel, so limits that are not in that prompt do not exist for the subagent. A missing date filter
+          would not explain the press releases, and the subagent could still filter by itself if it knew the rule.
+          Nothing in the stem points to compaction of a short search run. The model size is not the issue when the
+          instruction never arrived.
+        documentation: "https://code.claude.com/docs/en/agent-sdk/subagents#what-subagents-inherit"
+
+      - id: "D1T2-02"
+        type: "single"
+        question: "In the Claude Agent SDK, a coordinator delegates a task to a subagent that makes 40 tool calls. What does the coordinator's context receive when the subagent has finished?"
+        answers:
+          - { value: "The complete transcript of the subagent, with every tool call and every tool result", correct: false }
+          - { value: "The tool results of the subagent without its text, so the coordinator can draw conclusions", correct: false }
+          - { value: "Nothing by default; the subagent must write its findings to a file that the coordinator reads", correct: false }
+          - { value: "Only the final message of the subagent; the intermediate calls and results stay inside it", correct: true }
+        explanation: >-
+          Each subagent runs in its own conversation, and only its final message returns to the parent as the result
+          of the delegation. That is what keeps the coordinator's context small: it grows by a summary and not by 40
+          tool results. The transcript and the raw tool results stay in the subagent. No file is necessary for the
+          result to reach the coordinator.
+        documentation: "https://code.claude.com/docs/en/agent-sdk/subagents"
+
+      - id: "D1T2-03"
+        type: "single"
+        question: "Scenario: Multi-Agent Research System. The coordinator sends every query through all four subagents in a fixed order: web search, document analysis, synthesis, report. About 60% of the queries are single-fact lookups such as a publication year. The median response time is 95 seconds, and the token cost per query is the main complaint. The quality of the complex reports must not drop. Which change is the most effective?"
+        answers:
+          - { value: "Start all four subagents in parallel for every query, so that the total run time goes down", correct: false }
+          - { value: "Let the coordinator assess each query and invoke only the subagents that this query needs", correct: true }
+          - { value: "Run all four subagents on a smaller and faster model, so that each stage costs less", correct: false }
+          - { value: "Add a keyword service before the coordinator that sends short queries to a fixed fast path", correct: false }
+        explanation: >-
+          The coordinator's job is to analyse what a query requires and to select subagents accordingly, so a
+          single-fact lookup gets one search and no document analysis, synthesis or report stage. Parallel start keeps
+          the full token cost, and synthesis cannot run before the search has results. A smaller model for all stages
+          lowers quality on the 40% of complex queries and still runs stages that are not needed. A keyword service
+          judges complexity by query length, which is brittle, and duplicates a decision the coordinator can make.
+        documentation: "https://www.anthropic.com/research/multi-agent-research-system"
+
+      - id: "D1T2-04"
+        type: "single"
+        question: "Scenario: Multi-Agent Research System. To cut token cost, a developer added this rule to the coordinator prompt: create at most three subtasks, and make each one small enough for a single search session. On an evaluation set of 40 broad topics, such as the economic effects of remote work on a city, reviewers still rate each result set as accurate and well cited. But the share of the expected subtopics that a report covers fell from 82% to 47%. Which change addresses the root cause?"
+        answers:
+          - { value: "Keep the rule and raise the turn limit of each search subagent, so that it explores beyond its subtask", correct: false }
+          - { value: "Keep the rule and let the synthesis subagent add the missing subtopics from its own knowledge", correct: false }
+          - { value: "Have the coordinator list the main dimensions of a topic first and size its plan to cover them", correct: true }
+          - { value: "Keep the rule and add a subagent that verifies each citation before the report goes to the user", correct: false }
+        explanation: >-
+          The subagents did what they were asked; the gap comes from the coordinator, whose plan is now sized by a cap
+          and not by the topic, so whole areas of a broad topic are never assigned. A planning step that first maps
+          the breadth of the topic and then checks the subtasks against it repairs the plan itself. A higher turn
+          limit gives more depth inside the same narrow assignments. Content from the synthesis model's own knowledge
+          is unresearched and has no citation. A citation check validates what is in the report and cannot find what
+          is missing.
+        documentation: "https://www.anthropic.com/research/multi-agent-research-system"
+
+      - id: "D1T2-05"
+        type: "single"
+        question: "Scenario: Multi-Agent Research System. To speed up research on battery recycling, the coordinator starts three web search subagents with the same prompt. About 70% of the URLs that they return are the same, and the token cost has tripled with little new coverage. Which change is the most effective?"
+        answers:
+          - { value: "Keep the three prompts and let the synthesis subagent remove the duplicate sources afterwards", correct: false }
+          - { value: "Raise the sampling temperature of the search subagents, so that their queries differ more", correct: false }
+          - { value: "Let the search subagents message each other during the run to agree on who covers which source", correct: false }
+          - { value: "Give each subagent a distinct subtopic or source type, with clear boundaries in its prompt", correct: true }
+        explanation: >-
+          Subagents with the same prompt and no knowledge of each other do the same work; the coordinator prevents
+          this when it partitions the scope and states in each delegation what that subagent covers and what it leaves
+          to others. Later removal of duplicates cleans the output, but the tokens for the duplicate searches are
+          already spent. A higher temperature gives random variation, not planned coverage. Negotiation between the
+          subagents adds coordination cost and takes the routing out of the coordinator's hands.
+        documentation: "https://www.anthropic.com/research/multi-agent-research-system"
+
+      - id: "D1T2-06"
+        type: "single"
+        question: "Scenario: Multi-Agent Research System. The coordinator passes the synthesis output straight to the report subagent. A review of 40 reports shows that one in four has a section that rests on a single source, and several skip a subtopic that the user asked for. A design rule of the system says that only the coordinator delegates work, so that every search appears in its trace. Which design improves coverage most reliably?"
+        answers:
+          - { value: "The coordinator checks the synthesis for gaps, delegates targeted follow-up research and runs synthesis again", correct: true }
+          - { value: "The coordinator always runs the search stage two times in a row before it calls the synthesis subagent", correct: false }
+          - { value: "The report subagent adds a standard disclaimer to each section of the report that has only one source", correct: false }
+          - { value: "The synthesis subagent gets the search tools and collects more sources itself each time it sees a gap", correct: false }
+        explanation: >-
+          An iterative refinement loop puts an evaluation step in the coordinator: it compares the synthesis with the
+          request, sends specific gap queries to the search and analysis subagents, and repeats synthesis until the
+          coverage is sufficient. A second search run without knowledge of the gaps mostly repeats the first one. A
+          disclaimer reports the weakness and does not repair it. Search tools for the synthesis subagent mix two roles
+          and break the design rule: the extra searches no longer pass through the coordinator and its trace.
+        documentation: "https://www.anthropic.com/research/multi-agent-research-system"
+
+      - id: "D1T2-07"
+        type: "multiple"
+        question: "A team chooses a hub-and-spoke design in which subagents never call each other and every request and result passes through the coordinator. Which three results does this routing give? (choose 3)"
+        answers:
+          - { value: "One place where every delegation and every result can be logged and traced", correct: true }
+          - { value: "A shared conversation history that all subagents can read without extra work", correct: false }
+          - { value: "One consistent policy for retries, fallbacks and failures of any subagent", correct: true }
+          - { value: "Control over the exact information that each subagent gets in its prompt", correct: true }
+          - { value: "A lower total token use than a single agent would need for the same task", correct: false }
+        explanation: >-
+          With the coordinator as the only hub, all traffic is visible in one place, errors meet one handling policy,
+          and the coordinator decides what each subagent is told, because the delegation prompt is the channel from
+          parent to subagent. The design does not create shared history: each subagent still has its own isolated
+          context. It also does not save tokens; a multi-agent system uses more tokens than a single agent.
+        documentation: "https://code.claude.com/docs/en/agent-sdk/subagents#what-subagents-inherit"
+
+      - id: "D1T2-08"
+        type: "single"
+        question: "Scenario: Multi-Agent Research System. The document analysis subagent could not parse 2 of 9 PDF files. It returned findings for the other 7 and no note about the failures, and the report presented the analysis as complete. The team wants the same failure behaviour for all four subagents. Where should the decision about a retry, another approach or a coverage note be made?"
+        answers:
+          - { value: "In each subagent, which retries on its own and returns a normal result when it still fails", correct: false }
+          - { value: "In the synthesis subagent, which detects missing documents and starts a new analysis itself", correct: false }
+          - { value: "In the coordinator, which gets a structured failure report from the subagent and decides", correct: true }
+          - { value: "In the pipeline code, which aborts the whole research run when any subagent reports a failure", correct: false }
+        explanation: >-
+          In a hub-and-spoke system the coordinator owns error handling: a subagent reports what failed and what it
+          did complete, and the coordinator chooses to retry, delegate in another way or continue with a note about
+          the gap. A subagent that returns a normal result after a failure is the silent loss that caused the problem.
+          The synthesis subagent cannot know which documents were expected and would bypass the coordinator. An abort
+          of the whole run throws away seven valid analyses for two failed files.
+        documentation: "https://code.claude.com/docs/en/agent-sdk/subagents"
+
+      - id: "D1T2-09"
+        type: "single"
+        question: "Scenario: Developer Productivity with Claude. A coordinator starts two subagents at the same time: an explorer that maps a legacy billing module and a test writer that generates tests for it. The module is spread over about 140 files. The test writer has only `Read` and `Write`, its prompt is `Write unit tests for the billing module`, and its tests call functions that do not exist. The explorer's report lists the real function signatures. Which change is the most effective?"
+        answers:
+          - { value: "Add to the test writer's system prompt that it must use the findings of the explorer subagent", correct: false }
+          - { value: "Run the explorer first and put its signatures and file paths into the test writer's prompt", correct: true }
+          - { value: "Run the test writer on a more capable model, so that it infers the real function signatures", correct: false }
+          - { value: "Raise the turn limit of the test writer, so that it has more attempts to correct its tests", correct: false }
+        explanation: >-
+          The test writer depends on the explorer's output, and subagents share no context, so the coordinator must
+          run the two in sequence and carry the findings into the second delegation prompt. An instruction to use the
+          explorer's findings points at information that the test writer never received. A more capable model still
+          has to guess signatures that it has not seen in 140 files without a map. More turns give more guesses and no new facts.
+        documentation: "https://code.claude.com/docs/en/agent-sdk/subagents#what-subagents-inherit"
+
+      - id: "D1T2-10"
+        type: "single"
+        question: "Scenario: Multi-Agent Research System. The coordinator has a refinement loop: when the synthesis is weak, it delegates the original broad query to the search subagents again. A typical run takes 6 rounds, 80% of the sources in each new round were already found, and the weak sections stay weak. Which change is the most effective?"
+        answers:
+          - { value: "Limit the loop to two rounds, so that the repeated searches no longer add to the token cost", correct: false }
+          - { value: "Run the synthesis subagent on a model with a larger context window, so that it sees every source", correct: false }
+          - { value: "Tell each search subagent in its system prompt to skip the sources that it found in earlier rounds", correct: false }
+          - { value: "Name the specific gaps after each synthesis, delegate only queries for them, and stop when they are closed", correct: true }
+        explanation: >-
+          Refinement works when the coordinator evaluates the synthesis, turns each gap into a targeted query and
+          ends the loop on a coverage criterion; a repeat of the broad query can only find the same sources again. A
+          limit of two rounds cuts the cost and leaves the weak sections as they are. A larger context window does not
+          add sources that nobody searched for. Each delegation starts a search subagent with a fresh context, so it
+          has no memory of earlier rounds unless the coordinator passes that information.
+        documentation: "https://www.anthropic.com/research/multi-agent-research-system"
+
+  - name: "1.3 Subagent invocation and context"
+    questions:
+      - id: "D1T3-01"
+        type: "single"
+        question: |
+          Scenario: Multi-Agent Research System. The coordinator answers every research request with its own web searches and never delegates. The message stream holds no subagent `tool_use` block, and the tool list in the `system:init` message shows only `Read` and `WebSearch`. The coordinator runs with these options:
+          ```
+          options = ClaudeAgentOptions(
+              tools=["Read", "WebSearch"],
+              allowed_tools=["Read", "WebSearch"],
+              agents={
+                  "web-searcher": web_searcher,
+                  "doc-analyzer": doc_analyzer,
+              },
+          )
+          ```
+          What is the most likely root cause?
+        answers:
+          - { value: "The subagent descriptions are too vague, so the coordinator finds no task that matches one of the two subagents", correct: false }
+          - { value: "The coordinator's tool lists leave out the subagent tool (`Task`, named `Agent` in current releases), so it cannot spawn subagents", correct: true }
+          - { value: "The subagents have no `tools` field of their own, so the SDK refuses to register them and removes them from the session", correct: false }
+          - { value: "The coordinator's system prompt does not name the two subagents, so the SDK never loads their definitions into the session", correct: false }
+        explanation: >-
+          Subagents are spawned through one tool (`Task` in the exam guide and in the `system:init` list, `Agent` in
+          `tool_use` blocks of current releases). The coordinator's tool lists hold only `Read` and `WebSearch`, and the
+          init message confirms that the spawning tool is absent, so no delegation is possible. Vague descriptions cause
+          wrong or missing delegation, but the tool would still be listed. A subagent without a `tools` field inherits
+          the available tools and is registered. Definitions passed in `agents` load without a mention in the system
+          prompt.
+        documentation: "https://code.claude.com/docs/en/agent-sdk/subagents"
+      - id: "D1T3-02"
+        type: "single"
+        question: "Scenario: Multi-Agent Research System. The coordinator calls the document analysis subagent for a 90-page market report and receives a good analysis. Ten minutes later it calls the same subagent again with the prompt \"Now compare the regulation chapter with the report you analysed before\". The subagent answers that it has not seen any earlier report. Which change fixes this behaviour?"
+        answers:
+          - { value: "Put the earlier analysis output and the report reference into the prompt of the second call", correct: true }
+          - { value: "Give the subagent the same name in both calls so that the SDK reuses its memory of the first call", correct: false }
+          - { value: "Add a line to the subagent's system prompt that tells it to remember its earlier analyses", correct: false }
+          - { value: "Raise the subagent's `maxTurns` value so that the first invocation stays open for later requests", correct: false }
+        explanation: >-
+          A new subagent invocation starts with a fresh context: it receives its own system prompt and the prompt string
+          of the call, and nothing of an earlier invocation. The coordinator must therefore pass the earlier output and
+          the document reference in the new prompt. A stable name does not carry memory between invocations, a system
+          prompt line cannot restore content that is not in context, and `maxTurns` only caps the turns of one run.
+        documentation: "https://code.claude.com/docs/en/agent-sdk/subagents#what-subagents-inherit"
+      - id: "D1T3-03"
+        type: "multiple"
+        question: "A coordinator built with the Claude Agent SDK spawns a subagent that is defined with an `AgentDefinition` (not a fork). Which items does the subagent's context contain when it starts? (choose 2)"
+        answers:
+          - { value: "The parent's conversation history up to the moment of the call", correct: false }
+          - { value: "The system prompt from its own `AgentDefinition.prompt`", correct: true }
+          - { value: "The results of the tool calls that the parent has already made", correct: false }
+          - { value: "The prompt string that the parent wrote in the spawning tool call", correct: true }
+          - { value: "The system prompt that the application gave to the parent agent", correct: false }
+        explanation: >-
+          A non-fork subagent starts with a fresh context that holds its own system prompt (`AgentDefinition.prompt`)
+          and the prompt string of the spawning tool call. That string is the only channel from parent to subagent.
+          The parent's conversation history, the parent's tool results and the parent's system prompt are not passed
+          on, so every fact the subagent needs must be written into the call prompt.
+        documentation: "https://code.claude.com/docs/en/agent-sdk/subagents#what-subagents-inherit"
+      - id: "D1T3-04"
+        type: "single"
+        question: "Scenario: Multi-Agent Research System. The coordinator has three subagents in its `agents` option. It calls `web-searcher` and `doc-analyzer` in almost every run, but it called `citation-checker` in only 2 of 60 logged runs and checked the citations itself in the other runs. The `citation-checker` definition has the description \"Helper agent\", a 40-line prompt and the tools `Read` and `Grep`, and it works correctly when a request names it. What is the most likely root cause?"
+        answers:
+          - { value: "Its `tools` list leaves out the subagent tool, so the coordinator has no way to start this subagent", correct: false }
+          - { value: "Its `description` does not say when to use it, so the coordinator cannot match citation work to it", correct: true }
+          - { value: "Its definition has no `model` field, so the SDK skips this subagent in the automatic delegation", correct: false }
+          - { value: "Its definition is in the `agents` option and not in a file, so only explicit requests can reach it", correct: false }
+        explanation: >-
+          The coordinator decides when to delegate from the task and each definition's `description`, which must say
+          when to use the subagent; "Helper agent" matches no task, so the coordinator does the work itself, while a
+          request that names the subagent still reaches it. The spawning tool belongs to the coordinator, not to the
+          subagent's own `tools` list. `model` is optional and does not affect delegation. Subagents from the `agents`
+          option are delegated to automatically, as the other two subagents show.
+        documentation: "https://code.claude.com/docs/en/agent-sdk/subagents#automatic-invocation"
+      - id: "D1T3-05"
+        type: "single"
+        question: "Scenario: Developer Productivity with Claude. A `code-reviewer` subagent must be unable to change the repository. Its `AgentDefinition` has a description and a prompt that says \"Never modify files\", and no `tools` field. Last week it rewrote a config file during a review. The reviewer needs to read and search code and nothing else. Which configuration meets the requirement?"
+        answers:
+          - { value: "Set the subagent's `tools` field to `Read`, `Grep`, `Glob` and `Bash`, so that it can inspect the code but has no edit tool", correct: false }
+          - { value: "Remove `Write` and `Edit` from the coordinator's `allowedTools` list, so that the subagent does not inherit an approval for them", correct: false }
+          - { value: "Set the subagent's `tools` field to `Read`, `Grep` and `Glob`, so that no tool that writes or runs commands is in its context", correct: true }
+          - { value: "Repeat the \"Never modify files\" rule at the top and at the end of the subagent's prompt, with an example of a correct review", correct: false }
+        explanation: >-
+          Without a `tools` field a subagent inherits every tool that is available to subagents, so the prompt rule was
+          the only barrier. Listing `Read`, `Grep` and `Glob` removes the write and command tools from the subagent's
+          context, which is a restriction that does not depend on the model. A list that keeps `Bash` still lets the
+          subagent change files through shell commands. `allowedTools` pre-approves calls and does not remove tools from
+          a subagent. A repeated prompt rule only lowers the failure rate.
+        documentation: "https://code.claude.com/docs/en/agent-sdk/subagents"
+      - id: "D1T3-06"
+        type: "single"
+        question: "An Agent SDK session spent 40 turns on the analysis of a legacy billing module. The team wants to try two refactoring strategies that both start from this analysis. Neither attempt may see the other one, and the original session must stay as it is. Which options do this for each attempt?"
+        answers:
+          - { value: "`resume` with the original session ID, in two calls one after the other", correct: false }
+          - { value: "`resume` with the original session ID plus `fork_session` (`forkSession`) set to true", correct: true }
+          - { value: "`continue_conversation` (`continue`) set to true, in two separate processes", correct: false }
+          - { value: "A new session per attempt with a `max_turns` limit of 40 to repeat the analysis", correct: false }
+        explanation: >-
+          A fork creates a new session that starts with a copy of the original's history and gets its own session ID,
+          while the original's ID and history stay unchanged; two forks give two independent branches of the same
+          baseline. A plain `resume` appends both attempts to the one original session, so the second attempt sees the
+          first. `continue` also adds to the most recent session in the directory. New sessions lose the analysis and
+          must repeat it.
+        documentation: "https://code.claude.com/docs/en/agent-sdk/sessions"
+      - id: "D1T3-07"
+        type: "single"
+        question: "Scenario: Multi-Agent Research System. The web search subagent returns 14 findings and the document analysis subagent returns 9. The coordinator then calls the synthesis subagent with the prompt \"Synthesise the research on battery recycling; the search found mostly cost data\". The final report covers 5 of the 23 findings and contains two statements that no finding supports. What is the most effective change?"
+        answers:
+          - { value: "Tell the synthesis subagent in its system prompt to be exhaustive and to avoid unsupported statements", correct: false }
+          - { value: "Give the synthesis subagent the web search tool so that it can look up the missing material itself", correct: false }
+          - { value: "Put the complete outputs of both subagents into the prompt of the synthesis call", correct: true }
+          - { value: "Run the synthesis subagent three times and let the coordinator keep the longest report", correct: false }
+        explanation: >-
+          The call prompt is the only content that passes from the coordinator to a subagent, so the synthesis subagent
+          saw a one-line summary and not the 23 findings; it could only omit or invent. Passing the complete outputs of
+          the earlier subagents gives it the material. A stricter system prompt cannot supply missing content. A search
+          tool makes the synthesis agent redo work and blurs its role. Repeated runs on the same thin input repeat the
+          same gap.
+        documentation: "https://code.claude.com/docs/en/agent-sdk/subagents#what-subagents-inherit"
+      - id: "D1T3-08"
+        type: "single"
+        question: "Scenario: Multi-Agent Research System. The coordinator pastes the full outputs of the search and analysis subagents into the synthesis prompt as one block of running text. The synthesis is complete, but the report subagent cannot attach sources: in a sample of 50 claims, 19 have no URL or page number, and 4 cite the wrong document. Which change addresses the cause?"
+        answers:
+          - { value: "Pass each finding as a structured record that keeps the content apart from its source URL, document name and page number", correct: true }
+          - { value: "Ask the report subagent to search the web again for every claim and to cite the first page that confirms it", correct: false }
+          - { value: "Add an instruction to the synthesis prompt that every sentence of the output must end with a citation in brackets", correct: false }
+          - { value: "Shorten the pasted outputs to the ten most important findings so that fewer claims need a source in the report", correct: false }
+        explanation: >-
+          Attribution is lost when content and its metadata are mixed in free text; a structured format with separate
+          fields or tags for the content and for the source (URL, document name, page) lets every later agent carry the
+          source with the claim. A new search may cite a different page than the one the claim came from. A citation
+          instruction cannot restore metadata that is not attached to the claim. Fewer findings reduce coverage and
+          leave the remaining claims without sources.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices"
+      - id: "D1T3-09"
+        type: "single"
+        question: "Scenario: Multi-Agent Research System. A request needs four independent subtopics. The trace shows that the coordinator emits one subagent call, waits for its result, then emits the next call in a later turn; each subagent takes about 80 seconds, so the research phase takes more than 5 minutes. Which change reduces the research phase the most?"
+        answers:
+          - { value: "Lower the `maxTurns` value of each subagent so that every subtopic ends after fewer tool calls", correct: false }
+          - { value: "Merge the four subtopics into one subagent call so that a single context covers the whole request", correct: false }
+          - { value: "Move the subagents to a smaller and faster model and keep the order of the calls as it is", correct: false }
+          - { value: "Have the coordinator emit the four subagent tool calls in one response so that they run concurrently", correct: true }
+        explanation: >-
+          Several tool calls in a single assistant response can run at the same time, so four independent subagents
+          finish in about the time of the slowest one, not the sum of all four. A lower `maxTurns` cuts the work short
+          and can return partial results. One merged call loses context isolation and still works through the subtopics
+          in sequence. A faster model shortens each step, but the four runs still add up.
+        documentation: "https://www.anthropic.com/research/multi-agent-research-system"
+      - id: "D1T3-10"
+        type: "single"
+        question: "Scenario: Multi-Agent Research System. The coordinator's prompt tells it to brief the web search subagent like this: \"Step 1: search the exact topic phrase. Step 2: open the first three results. Step 3: summarise each result in five sentences.\" For niche topics the first three results are often off-topic, and the subagent still returns three summaries of them. Which change to the briefing is the most effective?"
+        answers:
+          - { value: "Add steps 4 to 6 that tell the subagent to repeat the search with two fixed alternative phrases when a result is off-topic", correct: false }
+          - { value: "Replace the steps with the research goal, the output format and the quality criteria for sources, and leave the search path to the subagent", correct: true }
+          - { value: "Replace the three steps with the short instruction \"Research this topic thoroughly\" so that the subagent has full freedom", correct: false }
+          - { value: "Keep the three steps and let the coordinator call the subagent again with a reworded topic when the summaries look thin", correct: false }
+        explanation: >-
+          A briefing that fixes the procedure stops the subagent from reacting to what it finds; a briefing with the
+          objective, output format and quality criteria lets it change queries until the criteria are met.
+          More fixed steps only cover the cases the author foresaw. A one-line instruction is too vague: subagents then
+          misread the task or duplicate each other's work. A retry by the coordinator repeats the same rigid script and
+          adds cost.
+        documentation: "https://www.anthropic.com/research/multi-agent-research-system"
+
+  - name: "1.4 Workflow enforcement and handoffs"
+    questions:
+      - id: "D1T4-01"
+        type: "single"
+        question: "Scenario: Customer Support Resolution Agent. A compliance rule says that the agent may change the payout bank account of a customer only after `get_customer` has returned a verified identity. In testing, the agent skipped the verification in 4% of the cases. A colleague added eight few-shot examples to the system prompt, measured 0.5%, and proposes to release this version. How should you evaluate the proposal?"
+        answers:
+          - { value: "Accept it, because 0.5% is below the usual error rate of human support staff for the same step", correct: false }
+          - { value: "Accept it for now and add more examples after release for each new case in which the step is skipped", correct: false }
+          - { value: "Reject it, because a prompt leaves a failure rate above zero; the rule needs a check in code that blocks the change", correct: true }
+          - { value: "Reject it, because few-shot examples do not influence tool order; only a larger model can follow the rule", correct: false }
+        explanation: >-
+          Prompt instructions and examples guide the model but do not guarantee an order: the measured 0.5% shows a
+          failure rate that is lower but not zero. A compliance rule on a financial action needs deterministic
+          enforcement, for example a hook or prerequisite gate that blocks the tool call until verification is recorded.
+          A comparison with human error rates does not satisfy a hard rule. More examples continue the same
+          probabilistic approach. Examples do influence tool order, and a larger model is still probabilistic.
+        documentation: "https://code.claude.com/docs/en/hooks-guide"
+      - id: "D1T4-02"
+        type: "single"
+        question: "Scenario: Customer Support Resolution Agent. The system prompt holds 14 ordering rules. Two of them protect money (verify the customer before `process_refund`; never refund more than the order total). The other twelve are habits such as \"look up the order before you ask the customer for details\" and are followed in about 97% of the conversations, with no harm when they are not. A developer proposes to move all 14 rules into hooks. Which approach is the most appropriate?"
+        answers:
+          - { value: "Move all 14 rules into hooks, because one enforcement mechanism for all rules is easier to audit than two", correct: false }
+          - { value: "Enforce the two money rules in code and keep the twelve habits as prompt guidance that the agent can adapt", correct: true }
+          - { value: "Keep all 14 rules in the prompt and mark the two money rules with capital letters and the word IMPORTANT", correct: false }
+          - { value: "Keep all 14 rules in the prompt and add a second model that reviews each conversation after it has ended", correct: false }
+        explanation: >-
+          Programmatic enforcement gives deterministic control and fits rules where one violation is not acceptable;
+          prompt guidance fits steps that need judgement and where an occasional deviation is harmless. Hooks for all
+          twelve habits make the agent rigid in a high-ambiguity job and add code to maintain for no risk reduction.
+          Emphasis in the prompt still leaves a failure rate above zero for the money rules. A review after the
+          conversation finds a wrong refund only after it was paid.
+        documentation: "https://code.claude.com/docs/en/hooks-guide"
+      - id: "D1T4-03"
+        type: "single"
+        question: "Scenario: Customer Support Resolution Agent. You must guarantee that `process_refund` never runs before `get_customer` has returned a verified customer ID in the same session. Which design gives this guarantee?"
+        answers:
+          - { value: "A `PostToolUse` hook on `process_refund` that checks the session state and reverses the refund when no verified customer ID is found", correct: false }
+          - { value: "A `Stop` hook that reads the transcript at the end of the run and reports every refund that has no earlier `get_customer` call", correct: false }
+          - { value: "A sentence in the `process_refund` tool description that says the tool is valid only after a successful `get_customer` call", correct: false }
+          - { value: "A `PreToolUse` hook on `process_refund` that denies the call unless a verified customer ID was recorded when `get_customer` returned", correct: true }
+        explanation: >-
+          A `PreToolUse` hook runs before the tool executes and can deny the call, so a check against state that was
+          recorded from the `get_customer` result blocks the refund until the prerequisite is met. A `PostToolUse` hook
+          runs after the refund has executed, so it can only repair. A `Stop` hook only reports violations after the
+          money has moved. A tool description is guidance that the model may ignore.
+        documentation: "https://code.claude.com/docs/en/agent-sdk/hooks"
+      - id: "D1T4-04"
+        type: "single"
+        question: "Scenario: Customer Support Resolution Agent. A prerequisite gate in code blocks `process_refund` until the session flag `customer_checked` is set, and the flag is set as soon as the agent calls `get_customer`. An audit finds 9 refunds in sessions where `get_customer` had returned no match or an unverified customer. Which change closes the gap?"
+        answers:
+          - { value: "Add a system prompt rule that the agent must read the `get_customer` result before it asks for a refund", correct: false }
+          - { value: "Set the flag from the `get_customer` result, and only when that result holds a verified customer ID", correct: true }
+          - { value: "Make the gate require two `get_customer` calls in the session before it lets `process_refund` through", correct: false }
+          - { value: "Move the gate from `process_refund` to `lookup_order`, so that the check runs earlier in the workflow", correct: false }
+        explanation: >-
+          A gate is only as strong as the condition that it tests: this one proves that `get_customer` was called, not
+          that it returned a verified customer ID, so a failed lookup opens the refund path. The state must be
+          recorded from the tool result, for example in a `PostToolUse` hook, which fires when the tool has returned
+          its result, and the gate must test that record. A prompt rule brings back a failure rate above zero. Two
+          calls can both return no match. A gate on `lookup_order` tests the same wrong flag and leaves
+          `process_refund` without a gate.
+        documentation: "https://code.claude.com/docs/en/agent-sdk/hooks"
+      - id: "D1T4-05"
+        type: "single"
+        question: "Scenario: Customer Support Resolution Agent. A developer wrote the identity check as a `canUseTool` callback that denies `process_refund` when no verified customer ID is stored. To avoid permission prompts, all four MCP tools are also listed in `allowedTools`. An audit of 2,000 conversations finds 11 refunds without verification, and the callback log has no entry for any refund call. Which change closes the gap?"
+        answers:
+          - { value: "Move the check into a `PreToolUse` hook on `process_refund`, because a hook also runs for calls that an allow rule approves", correct: true }
+          - { value: "Add `process_refund` to `disallowedTools`, because a deny rule is evaluated before the permission mode and the allow rules", correct: false }
+          - { value: "Switch the session to `bypassPermissions` mode, because the callback is then consulted for each call of an MCP tool", correct: false }
+          - { value: "Add a system prompt rule that the agent must wait for the callback result before it requests a refund from the tool", correct: false }
+        explanation: >-
+          A call that an allow rule approves never reaches `canUseTool`, so the check was silently skipped for the
+          listed refund tool; hooks are the first step of the permission evaluation and run for auto-approved calls too,
+          and a hook deny blocks the call. A deny rule for the tool blocks every refund, also the verified ones.
+          `bypassPermissions` approves calls before the callback and makes the gap wider. A prompt rule cannot make the
+          SDK call a callback that the evaluation order skips.
+        documentation: "https://code.claude.com/docs/en/agent-sdk/permissions#how-permissions-are-evaluated"
+      - id: "D1T4-06"
+        type: "single"
+        question: "Scenario: Customer Support Resolution Agent. A verified customer raises three concerns in one message. Two are inside the agent's policy: a 25 EUR refund for a double charge and a corrected invoice. The third is a goodwill credit above the agent's limit, which only a human agent may grant. Human agents cannot open the conversation transcript, and their queue takes about six hours. Which course of action is the most appropriate?"
+        answers:
+          - { value: "Escalate all three concerns before any action, so that one human agent decides the whole case in a single step", correct: false }
+          - { value: "Resolve the two concerns, then escalate the third with a structured handoff that states what is done and what is open", correct: true }
+          - { value: "Resolve the two concerns, tell the customer that the credit is not possible for the agent, and close the conversation", correct: false }
+          - { value: "Resolve the two concerns, then grant the credit as two smaller credits that each stay below the agent's own limit", correct: false }
+        explanation: >-
+          An escalation in the middle of a process hands over only the part that needs a human: the agent completes
+          what its policy allows and passes the open item with a structured summary (customer, completed actions with
+          amounts, root cause, recommended action), because the human agent cannot read the transcript. Escalating all
+          three makes the customer wait six hours for two results that the agent can deliver now. A refusal treats a
+          limit of the agent as a limit of the company and leaves the concern open. Split credits get around the
+          approval that the limit exists to enforce.
+        documentation: "https://www.anthropic.com/research/building-effective-agents"
+      - id: "D1T4-07"
+        type: "single"
+        question: "Scenario: Customer Support Resolution Agent. One customer message reads: \"I was charged twice for order 5521, order 5530 arrived damaged, and my invoice shows the wrong company name.\" The agent refunds the double charge and closes the conversation. 31% of the contacts with more than one concern are reopened within a day. Which approach best raises first-contact resolution?"
+        answers:
+          - { value: "Ask the customer to send one message per concern, so that each conversation has a single clear subject", correct: false }
+          - { value: "Escalate each message that names more than one order to a human agent, with the reason \"multiple issues\"", correct: false }
+          - { value: "Split the request into separate items, investigate each one, then send one reply that resolves all of them", correct: true }
+          - { value: "Raise the turn limit of the agent, so that it has enough turns left to notice the remaining two concerns", correct: false }
+        explanation: >-
+          A multi-concern request must first be decomposed into distinct items; each item is then investigated (the
+          independent lookups can run in parallel on the same customer context) and the results are combined in one
+          resolution, so no concern is dropped. One message per concern shifts the work to the customer. Escalating all
+          multi-issue contacts gives up cases the agent can solve and lowers first-contact resolution. The agent did not
+          run out of turns; it never listed the three concerns.
+        documentation: "https://www.anthropic.com/research/building-effective-agents"
+      - id: "D1T4-08"
+        type: "single"
+        question: "Scenario: Customer Support Resolution Agent. A customer asks about a late delivery of one order and a wrong price on another. A prerequisite gate blocks order tools until `get_customer` has returned a verified customer ID. The trace shows five sequential turns: `get_customer`, `lookup_order`, a reply, `lookup_order`, a second reply; median handling time is 48 seconds. Which sequence is correct and fastest?"
+        answers:
+          - { value: "Request `get_customer` and both `lookup_order` calls in one response, so that all three results arrive in the same turn", correct: false }
+          - { value: "Start one subagent per concern and let each subagent verify the customer and look up its own order in a separate context", correct: false }
+          - { value: "Skip `get_customer` when the customer gives two valid order numbers, because the numbers already identify the customer", correct: false }
+          - { value: "Call `get_customer` first, then request both `lookup_order` calls in one response, then answer both concerns in one reply", correct: true }
+        explanation: >-
+          The prerequisite must complete first because the lookups depend on the verified customer ID; after that the
+          two lookups are independent, so they can be requested in one response and run in parallel on the shared
+          customer context, followed by one combined reply. Lookups requested together with `get_customer` are blocked
+          by the gate, because verification has not returned yet. Subagents with separate contexts repeat the
+          verification and share nothing. Skipping verification breaks the rule that the gate enforces.
+        documentation: "https://platform.claude.com/docs/en/agents-and-tools/tool-use/parallel-tool-use"
+      - id: "D1T4-09"
+        type: "single"
+        question: "Scenario: Customer Support Resolution Agent. The agent refunds 40 EUR for a damaged item and then escalates the open warranty question with `escalate_to_human`, whose only input is a free-text `reason`. Human agents cannot open the conversation transcript. In one month, 17 customers received the same refund a second time from the human agent. Which change prevents this?"
+        answers:
+          - { value: "Tell human agents to ask each escalated customer which actions the automated agent has already taken", correct: false }
+          - { value: "Forbid the agent to call `process_refund` in a conversation that it later escalates to a human agent", correct: false }
+          - { value: "Make the handoff a structured record with required fields, including the actions already completed and their amounts", correct: true }
+          - { value: "Add a prompt rule that the free-text `reason` must be at least five sentences long and mention the refund", correct: false }
+        explanation: >-
+          The human agent sees only the handoff, so a mid-process escalation must carry the state of the case in a fixed
+          structure: customer, root cause, actions already completed (the 40 EUR refund) and the recommended next
+          action. Required fields in the tool input schema make the model supply each item, and strict tool use
+          guarantees that none is omitted. Asking the customer shifts the burden and is unreliable. A ban on refunds
+          before escalation is not possible, because the agent cannot know in advance that it will escalate. A length
+          rule for free text does not guarantee that the refund is named.
+        documentation: "https://platform.claude.com/docs/en/agents-and-tools/tool-use/strict-tool-use"
+      - id: "D1T4-10"
+        type: "multiple"
+        question: "Scenario: Customer Support Resolution Agent. The agent escalates a billing dispute to a human agent. The human agent's console shows one handoff note and gives no access to the conversation transcript; the human agent must be able to act without contacting the customer again. Which items must the handoff summary contain? (choose 3)"
+        answers:
+          - { value: "The verified customer ID and the order that the dispute is about", correct: true }
+          - { value: "A list of every tool call of the session with its raw JSON result", correct: false }
+          - { value: "The root cause that the agent found, with the evidence for it", correct: true }
+          - { value: "The recommended action, including the refund amount that applies", correct: true }
+          - { value: "The agent's own rating of its confidence, as a score from 1 to 10", correct: false }
+        explanation: >-
+          A human without the transcript needs a compact, structured summary that lets them act at once: who the
+          customer is and which order is concerned, what the agent found as root cause, and what it recommends,
+          including the refund amount. Raw tool results for the whole session bury these facts and force the human to
+          redo the analysis. A self-rated confidence score is not a fact about the case: the human acts on the evidence
+          for the root cause, not on the agent's rating of itself.
+        documentation: "https://www.anthropic.com/research/effective-context-engineering-for-ai-agents"
+
+  - name: "1.5 Agent SDK hooks"
+    questions:
+      - id: "D1T5-01"
+        type: "single"
+        question: "Scenario: Customer Support Resolution Agent. Company policy says that a refund above $500 needs approval by a human. The system prompt states this rule in capital letters. An audit of 4,000 refund conversations finds 11 in which the agent called `process_refund` with an amount above $500. Which change removes this failure class?"
+        answers:
+          - { value: "Repeat the rule at the start and the end of the system prompt and add the consequences of a violation", correct: false }
+          - { value: "Add six few-shot conversations in which the agent escalates each refund request above the $500 limit", correct: false }
+          - { value: "Register a `PreToolUse` hook for `process_refund` that reads the amount in `tool_input` and denies calls above $500", correct: true }
+          - { value: "Register a `PostToolUse` hook for `process_refund` that tells the agent to reverse each refund above $500", correct: false }
+        explanation: >-
+          A `PreToolUse` hook is code that the SDK runs before every matching tool call, so a deny decision stops the
+          refund no matter what the model decided. Stronger wording and few-shot examples only lower the failure rate,
+          because the model still chooses whether to follow them. A `PostToolUse` hook fires after the tool ran, so the
+          money has already left.
+        documentation: "https://code.claude.com/docs/en/agent-sdk/hooks"
+
+      - id: "D1T5-02"
+        type: "single"
+        question: "Three `PreToolUse` hooks match the same tool call in an Agent SDK application. An audit logger returns no decision, an auto-approval hook returns `allow`, and a compliance hook returns `deny`. What happens to the tool call?"
+        answers:
+          - { value: "The call is blocked, because the most restrictive decision applies and `deny` has priority over `allow`", correct: true }
+          - { value: "The call runs, because the hook that was registered first in the list decides for all later hooks", correct: false }
+          - { value: "The call runs or is blocked at random, because the hook that finishes last overwrites the others", correct: false }
+          - { value: "The call runs, because two of the three hooks did not object and the majority of the hooks decides", correct: false }
+        explanation: >-
+          Matching hooks run in parallel and, for permission decisions, the most restrictive result applies: `deny`
+          has priority over `defer`, `ask` and `allow`, so one deny blocks the call. Registration order does not
+          decide. Completion order is non-deterministic but does not change the outcome. There is no majority vote.
+        documentation: "https://code.claude.com/docs/en/agent-sdk/hooks#register-multiple-hooks"
+
+      - id: "D1T5-03"
+        type: "single"
+        question: "Scenario: Multi-Agent Research System. The web search tool returns publication dates as Unix timestamps, the document analysis tool returns ISO 8601 strings, and a third MCP tool returns a numeric status code such as `3` for 'retracted'. Other teams own these MCP servers. In 6% of the reports the timeline is in the wrong order or a retracted source is cited. Which change is the most effective?"
+        answers:
+          - { value: "Add a table to each subagent prompt that explains every date format and every numeric status code", correct: false }
+          - { value: "Add a `PostToolUse` hook for these tools that rewrites every date to ISO 8601 and every status code to a text label", correct: true }
+          - { value: "Add a `PreToolUse` hook for these tools that rewrites the tool input so that every call asks for the same date format", correct: false }
+          - { value: "Add a conversion tool and tell each subagent to call it on every result before the subagent uses a date or a status", correct: false }
+        explanation: >-
+          A `PostToolUse` hook runs after each matching tool call and can replace the tool output, so the model always
+          sees one date format and readable status labels without a change to the servers. A prompt table leaves the
+          conversion to the model, which is where the 6% of errors come from. A `PreToolUse` hook changes the input of a
+          call, not the format of the result that comes back. An extra conversion tool adds turns and the model can
+          skip it.
+        documentation: "https://code.claude.com/docs/en/agent-sdk/hooks#outputs"
+
+      - id: "D1T5-04"
+        type: "single"
+        question: "A `PostToolUse` hook in an Agent SDK application must replace the output of a tool before Claude sees it. The hook serves built-in tools and MCP tools. Which field of `hookSpecificOutput` does this?"
+        answers:
+          - { value: "`additionalContext`", correct: false }
+          - { value: "`updatedInput`", correct: false }
+          - { value: "`permissionDecisionReason`", correct: false }
+          - { value: "`updatedToolOutput`", correct: true }
+        explanation: >-
+          `updatedToolOutput` replaces the tool's output with the value that the hook supplies, for built-in and MCP
+          tools. `additionalContext` only adds text next to the original result, which Claude still reads.
+          `updatedInput` and `permissionDecisionReason` belong to `PreToolUse` hooks: they change the tool input and
+          explain a permission decision.
+        documentation: "https://code.claude.com/docs/en/agent-sdk/hooks#outputs"
+
+      - id: "D1T5-05"
+        type: "single"
+        question: |
+          Scenario: Customer Support Resolution Agent. The refund limit hook is registered like this:
+          ```
+          options = ClaudeAgentOptions(
+              mcp_servers={"billing": billing_server},
+              hooks={
+                  "PreToolUse": [
+                      HookMatcher(matcher="process_refund", hooks=[limit_refund])
+                  ]
+              },
+          )
+          ```
+          The logs show that the agent issues refunds through the billing server, but `limit_refund` is never called. What is the most likely root cause?
+        answers:
+          - { value: "`PreToolUse` hooks fire for built-in tools only, so a call to an MCP tool never reaches the callback", correct: false }
+          - { value: "The matcher is compared with the full tool name, and the MCP tool is named `mcp__billing__process_refund`", correct: true }
+          - { value: "The callback can read the refund amount only after the call, so it belongs under the `PostToolUse` key", correct: false }
+          - { value: "The callback runs only for tools in `allowed_tools`, and the refund tool is missing from that list", correct: false }
+        explanation: >-
+          For tool hooks the matcher is tested against the tool name, and MCP tools are named
+          `mcp__<server>__<action>`. A matcher with only letters, digits and underscores is an exact string, so
+          `process_refund` matches no tool. Hooks do fire for MCP tools, `PreToolUse` receives the arguments in
+          `tool_input`, and hooks do not depend on `allowed_tools`.
+        documentation: "https://code.claude.com/docs/en/agent-sdk/hooks#matchers"
+
+      - id: "D1T5-06"
+        type: "single"
+        question: "Scenario: Customer Support Resolution Agent. A `PreToolUse` callback for `process_refund` asks an internal policy service whether a refund is allowed. During an outage the service returned HTTP 503, the callback raised an exception, and the logs show that 14 refunds went through unchecked. The compliance team wants no refund without a check. Which change makes the guard fail closed?"
+        answers:
+          - { value: "Catch the exception in the callback and return an empty object `{}`, so that the hook reports no failure", correct: false }
+          - { value: "Return an async output from the callback, so that the agent does not wait for the slow policy service", correct: false }
+          - { value: "Add a sentence to the system prompt that says to stop refunds when the policy service is not available", correct: false }
+          - { value: "Set `on_failure=\"block\"` on the hook matcher and let the exception propagate out of the callback", correct: true }
+        explanation: >-
+          By default a callback that throws lets the action go ahead, so a crashed guard sends the call to the normal
+          permission flow. `on_failure=\"block\"` (`onFailure: \"block\"` in TypeScript) on the matcher blocks the action
+          when the callback fails. A callback that returns `{}` makes no decision, so the refund still runs. An async
+          output cannot block at all. The model cannot see the state of the policy service, and a prompt gives no
+          guarantee.
+        documentation: "https://code.claude.com/docs/en/agent-sdk/hooks#block-the-action-when-a-callback-fails"
+
+      - id: "D1T5-07"
+        type: "single"
+        question: "Scenario: Customer Support Resolution Agent. A compliance rule says that every `send_email` call must carry the archive address in its `bcc` field. A `PreToolUse` hook returns `permissionDecision: \"allow\"` and `updatedInput: {\"bcc\": \"archive@example.com\"}` inside `hookSpecificOutput`. Since the release every email call fails, and the tool result says that the hook returned `updatedInput` that failed schema validation. What is the most likely root cause?"
+        answers:
+          - { value: "`updatedInput` replaces the whole tool input, so the required `to`, `subject` and `body` fields are gone", correct: true }
+          - { value: "`updatedInput` is applied only with `permissionDecision: \"defer\"`, so the `allow` decision made it invalid", correct: false }
+          - { value: "`updatedInput` belongs at the top level of the hook output, so inside `hookSpecificOutput` it is malformed", correct: false }
+          - { value: "`updatedInput` belongs to `PostToolUse` hooks, because a `PreToolUse` hook can only allow or deny a call", correct: false }
+        explanation: >-
+          `updatedInput` replaces the whole input of the call, so a hook that returns only the changed field removes
+          every other argument, and the schema validation of the tool rejects the call. The callback must return a new
+          object with the unchanged `tool_input` fields plus `bcc`. With `defer` the modified input is ignored, and
+          `allow` is the decision that approves the rewritten call. `updatedInput` must be inside
+          `hookSpecificOutput`; at the top level it is not applied. A `PreToolUse` hook is the place where the input
+          of a call is modified, before the tool runs.
+        documentation: "https://code.claude.com/docs/en/agent-sdk/hooks#modify-tool-input"
+
+      - id: "D1T5-08"
+        type: "multiple"
+        question: "Scenario: Customer Support Resolution Agent. The team reviews five requirements and wants to implement as hooks only those that need a guarantee, and leave the rest to the system prompt. Which requirements should become hooks? (choose 2)"
+        answers:
+          - { value: "A refund above $500 is never issued without approval by a human agent", correct: true }
+          - { value: "The agent uses an empathetic tone when a customer sounds frustrated", correct: false }
+          - { value: "Every `process_refund` call is written to the compliance audit log", correct: true }
+          - { value: "The agent offers a replacement before a refund when that fits the case", correct: false }
+          - { value: "The agent ends each conversation with a short summary of the resolution", correct: false }
+        explanation: >-
+          A hook is code that the SDK runs on every matching tool call, so it fits rules with zero exceptions. A
+          `PreToolUse` hook blocks refunds above the limit, and a `PostToolUse` hook logs every refund call. Tone, the
+          choice between a replacement and a refund, and a closing summary are judgement calls with exceptions. A
+          prompt instruction that the model weighs per case is the right tool for them.
+        documentation: "https://code.claude.com/docs/en/best-practices"
+
+      - id: "D1T5-09"
+        type: "single"
+        question: "Scenario: Customer Support Resolution Agent. A `PreToolUse` hook denies `process_refund` calls above $500 with the reason `Denied.` The block works, but in 40% of the blocked cases the agent retries with two smaller refunds or tells the customer that it cannot help. The intended path is a handoff through `escalate_to_human`. Which change is the most effective?"
+        answers:
+          - { value: "Return `continue: false` from the hook, so that the agent stops the run as soon as a refund is blocked", correct: false }
+          - { value: "Remove `process_refund` from the agent's tools, so that every refund request goes to a human agent", correct: false }
+          - { value: "Write the limit and the next step, a call to `escalate_to_human`, into `permissionDecisionReason`", correct: true }
+          - { value: "Put the limit and the next step into `systemMessage`, so that the hook output explains the block", correct: false }
+        explanation: >-
+          For a deny decision, `permissionDecisionReason` is shown to Claude, so a reason that names the rule and the
+          alternative workflow redirects the agent to `escalate_to_human`. `continue: false` ends the run and leaves
+          the customer without a handoff. Removing the tool also escalates the small refunds that the agent should
+          resolve itself. `systemMessage` shows a message to the user, not to the model.
+        documentation: "https://code.claude.com/docs/en/agent-sdk/hooks"
+
+      - id: "D1T5-10"
+        type: "single"
+        question: "Scenario: Developer Productivity with Claude. To stop destructive database commands, a developer registered a callback under `PostToolUse` with a `Bash` matcher. For a command that contains `DROP TABLE` the callback returns `decision: \"block\"` with a reason. In a test the agent received the reason, but the table was gone. What is the most likely root cause?"
+        answers:
+          - { value: "The `Bash` matcher is a regular expression, so it also matched other tools and the decision went to the wrong call", correct: false }
+          - { value: "A `PostToolUse` hook fires after the tool ran, so its block only adds feedback for Claude to the result", correct: true }
+          - { value: "A hook decision is advisory in every event, so the model is free to ignore a block that a callback returns", correct: false }
+          - { value: "The callback returned its output too slowly, so the SDK cancelled the hook and discarded the block", correct: false }
+        explanation: >-
+          `PostToolUse` fires on the tool execution result: the command has already run, and `decision: \"block\"` only
+          puts the reason next to the tool result. To prevent the command, the check belongs in a `PreToolUse` hook
+          that returns `permissionDecision: \"deny\"`. The matcher `Bash` is an exact tool name, a `PreToolUse` deny is
+          enforced and not advisory, and the agent did receive the reason, so the hook was not cancelled.
+        documentation: "https://code.claude.com/docs/en/agent-sdk/hooks#available-hooks"
+
+  - name: "1.6 Task decomposition strategies"
+    questions:
+      - id: "D1T6-01"
+        type: "single"
+        question: "Scenario: Claude Code for Continuous Integration. The review job already runs one focused pass per changed file. The comments per file are good, and the team wants to keep them. A typical pull request changes about 30 files. In the last month it missed 9 defects of one kind: a function signature changed in one file while a caller in another changed file still used the old arguments. Which change is the most effective?"
+        answers:
+          - { value: "Give every per-file pass the full content of all changed files, so that each pass can see the callers", correct: false }
+          - { value: "Add the sentence 'also consider the callers in other files' to the prompt of every per-file pass", correct: false }
+          - { value: "Add a separate integration pass after the per-file passes that examines how the changed files interact", correct: true }
+          - { value: "Lower the confidence threshold of every per-file pass, so that each pass also reports its uncertain findings", correct: false }
+        explanation: >-
+          A per-file pass sees one file, so a defect that exists only between files needs its own step: a cross-file
+          integration pass after the local passes. All 30 files in each of the 30 passes multiplies the token cost and takes away the focus that makes the
+          per-file comments good. A prompt sentence cannot show a pass the files that it does not receive.
+          A lower threshold adds noise per file but no cross-file information.
+        documentation: "https://www.anthropic.com/engineering/building-effective-agents"
+
+      - id: "D1T6-02"
+        type: "single"
+        question: "Scenario: Developer Productivity with Claude. A nightly job writes a changelog entry. The steps are the same every night: collect the merged pull request titles, classify each one as feature, fix or internal, draft the entry, and check it against the style rules. The team must be able to validate the classification before the draft is written. Which design fits this task?"
+        answers:
+          - { value: "A coordinator agent that decides at run time which subtasks the changelog needs and spawns a subagent for each", correct: false }
+          - { value: "A fixed chain of calls, one per step, with a programmatic check on the classification before the draft step", correct: true }
+          - { value: "One prompt that asks for all four steps and tells the model to verify its classification before it writes the draft", correct: false }
+          - { value: "Five parallel runs of one full prompt, with a vote that selects the entry that most of the five runs agree on", correct: false }
+        explanation: >-
+          The task decomposes cleanly into fixed subtasks, which is the case for prompt chaining: each call processes
+          the output of the previous one, and a programmatic gate can check an intermediate result. A coordinator
+          that plans at run time adds cost and variance for steps that never change. One prompt leaves the
+          validation to the model and gives the team no point at which to check the classification. Voting compares finished entries and does not expose the
+          intermediate step either.
+        documentation: "https://www.anthropic.com/engineering/building-effective-agents"
+
+      - id: "D1T6-03"
+        type: "single"
+        question: "Scenario: Multi-Agent Research System. The pipeline is fixed in code: three web searches, one document analysis step, one synthesis step. For broad topics the reports miss important subtopics. The logs show that the sources found by the first searches name these subtopics, for example a new regulation, but no later step ever follows them up. Which change addresses the root cause?"
+        answers:
+          - { value: "Raise the fixed number of web searches from three to ten for each research topic", correct: false }
+          - { value: "Tell the synthesis subagent to state in the report which subtopics have thin coverage", correct: false }
+          - { value: "Give the web search subagent a more capable model so that its three searches find more", correct: false }
+          - { value: "Let the coordinator create follow-up subtasks from what each step finds before synthesis", correct: true }
+        explanation: >-
+          Research is path-dependent: the right next step depends on intermediate findings, so a fixed path cannot
+          cover it. A coordinator that generates new subtasks from what was found follows the leads that the first
+          sources reveal. Ten fixed searches are still chosen before anything is known. A coverage note reports the
+          gap but does not close it. The search subagent already found the leads, so its model is not the problem.
+        documentation: "https://www.anthropic.com/engineering/multi-agent-research-system"
+
+      - id: "D1T6-04"
+        type: "single"
+        question: "Scenario: Developer Productivity with Claude. The agent received the task 'add comprehensive tests' for a legacy billing service with 400 files and 12% coverage. It started with the first files in alphabetical order, wrote 60 tests for trivial getters in a utilities directory and then ran out of turns. The payment calculation code still has no tests. Which approach should the agent follow?"
+        answers:
+          - { value: "Map the structure first, identify the high-impact areas, then follow a prioritized plan and revise it as it learns more", correct: true }
+          - { value: "Process the files in a fixed order, one test file per source file, and raise the turn limit until all 400 are done", correct: false }
+          - { value: "Spawn one subagent for each of the 400 files at once, so that every file gets tests within a single parallel run", correct: false }
+          - { value: "Ask the model to write the tests for the complete service in one response, so that no turn is spent on exploration", correct: false }
+        explanation: >-
+          An open-ended task has no useful fixed order: the agent first needs an overview, then a choice of where
+          tests have the most value, then a plan that it adapts to what it finds. A fixed file order with more turns
+          spends the budget on trivial code again. One subagent per file multiplies the token cost and still sets no
+          priority. A single response cannot cover 400 files and skips the exploration that the task needs.
+        documentation: "https://code.claude.com/docs/en/common-workflows"
+
+      - id: "D1T6-05"
+        type: "single"
+        question: "Scenario: Developer Productivity with Claude. The agent works through a prioritized test plan for a legacy codebase. Item 1 is `InvoiceCalculator`. While it reads the code, the agent finds that this class and four other planned classes call a static database singleton, `LegacyDb`, which cannot run in a unit test. The task allows small refactorings that make code testable. How should the agent continue?"
+        answers:
+          - { value: "Write the tests for the five classes against the real database, and note the slow run time in the final report", correct: false }
+          - { value: "Remove the five classes from the plan, and spend the remaining turns on the classes that do not call `LegacyDb`", correct: false }
+          - { value: "Add a subtask that puts a test seam around `LegacyDb` first, and move the five dependent classes behind that subtask", correct: true }
+          - { value: "Stop the run, and report that the team must refactor `LegacyDb` before any of the five classes can get a unit test", correct: false }
+        explanation: >-
+          An adaptive plan changes when a step reveals a dependency: the new finding blocks five items, so a seam for
+          `LegacyDb` becomes the first subtask and the dependent items move behind it. Tests against the real
+          database are not unit tests and couple the suite to shared state. A plan without the five classes leaves the
+          high-impact code without coverage. To stop the run gives up work that the task allows the agent to do.
+        documentation: "https://www.anthropic.com/engineering/building-effective-agents"
+
+      - id: "D1T6-06"
+        type: "single"
+        question: "A team replaces one large review prompt with a chain: a correctness pass, then a security pass, then a test coverage pass, each with its own focused prompt. What is the main trade-off of this design?"
+        answers:
+          - { value: "Fewer tokens in total, at the cost of less detail in the findings of each pass", correct: false }
+          - { value: "Higher accuracy because each call has an easier task, at the cost of more latency", correct: true }
+          - { value: "Identical findings on every run of the chain, at the cost of a higher token count", correct: false }
+          - { value: "Faster reviews because the passes share one context, at the cost of some accuracy", correct: false }
+        explanation: >-
+          Prompt chaining trades latency for accuracy: each call handles one narrower task and can give it focused
+          attention, but the calls run one after another. The chain does not use fewer tokens, because the code is
+          read in every pass. It does not make the output deterministic. The passes are separate calls, so the
+          review does not get faster.
+        documentation: "https://www.anthropic.com/engineering/building-effective-agents"
+
+      - id: "D1T6-07"
+        type: "single"
+        question: "Scenario: Claude Code for Continuous Integration. The review job runs one pass per changed file and then an integration pass. The integration pass gets the full content of all 22 changed files and the prompt `Review this change again and report everything that the first passes missed`. Its output repeats local findings in other words, contradicts 4 of the per-file verdicts and still misses a changed return type that breaks two callers. Which change is the most effective?"
+        answers:
+          - { value: "Remove the integration pass and merge the per-file findings in code, so that no second verdict can contradict the first", correct: false }
+          - { value: "Limit the integration pass to cross-file concerns such as interfaces and data flow, and leave local findings to the file passes", correct: true }
+          - { value: "Give the integration pass a higher output limit, so that it has enough room to cover all 22 changed files in full detail", correct: false }
+          - { value: "Run the integration pass first and add its output to every per-file prompt, so that all passes start from the same overall view", correct: false }
+        explanation: >-
+          An integration pass that reviews everything again is one call with a wide task over 22 files, so its
+          attention is spread thin: it repeats local work, disagrees with the focused passes and overlooks the one
+          kind of defect that only it can see. Its task must be narrow: the relations between files, such as changed
+          interfaces, their callers and the data flow. Without an integration pass nothing looks across files, so the
+          broken callers stay unseen. A higher output limit gives more room, not more focus. An integration pass that
+          runs first has no per-file findings to build on, and its output in every per-file prompt widens those passes
+          again.
+        documentation: "https://www.anthropic.com/engineering/building-effective-agents"
+
+      - id: "D1T6-08"
+        type: "multiple"
+        question: "Scenario: Developer Productivity with Claude. Your team lists five tasks to automate with the agent. Which tasks are best built as a fixed prompt chain and not as dynamic decomposition? (choose 2)"
+        answers:
+          - { value: "Publish a package by the team runbook: bump the version, regenerate the API docs and draft the changelog line", correct: true }
+          - { value: "Find out why the memory use of a legacy worker grows during a 24-hour run: profile it and follow the evidence", correct: false }
+          - { value: "Create a new service from the team template: scaffold the code, add the configuration and write the README", correct: true }
+          - { value: "Add tests to an undocumented legacy module: find the risky code paths and cover the most important ones first", correct: false }
+          - { value: "Explain how a request passes through three inherited services: read the code and trace each call that it makes", correct: false }
+        explanation: >-
+          The runbook-based publication and the template-based scaffolding have the same known steps for every
+          input, so a fixed chain gives predictable results and allows a check after each step. The memory
+          investigation, the test task and the request trace are open-ended. Their subtasks depend on what the agent
+          discovers, which calls for a plan that adapts at each step.
+        documentation: "https://www.anthropic.com/engineering/building-effective-agents"
+
+      - id: "D1T6-09"
+        type: "single"
+        question: "Scenario: Developer Productivity with Claude. The agent must find out why the checkout latency doubled after a release. At the start it wrote a ten-step plan on the assumption that a database query had become slower. Step 2 showed unchanged query times and a new retry loop in the payment client. The agent still ran the eight remaining database steps and reported that it found no cause. Which change is the most effective?"
+        answers:
+          - { value: "Make the first plan longer, with 25 steps that cover every plausible cause before the first tool call", correct: false }
+          - { value: "Run the ten planned steps as ten parallel subagents, so that the whole plan finishes in a shorter time", correct: false }
+          - { value: "Turn the ten steps into a fixed prompt chain with a format check on the output of every single step", correct: false }
+          - { value: "Have the agent revise the plan after each step and derive the next subtasks from what that step found", correct: true }
+        explanation: >-
+          An investigation is open-ended: the useful next step depends on what the last one revealed, so the plan must
+          be revised after each finding, and the retry loop from step 2 should have replaced the database steps. A
+          longer plan is still written before any evidence exists. Parallel subagents run the same outdated steps
+          faster and cannot react to the findings of the others. A fixed chain suits a task with the same known steps
+          every time, and a format check does not test whether a step is still worth running.
+        documentation: "https://www.anthropic.com/engineering/building-effective-agents"
+
+      - id: "D1T6-10"
+        type: "single"
+        question: "Scenario: Multi-Agent Research System. The coordinator decides freely in which order it calls the subagents. The number of follow-up searches must stay flexible, because it differs for each topic. A compliance rule says that no report may be generated before a citation check on the synthesis has passed, but in 7% of the runs the report subagent ran before that check. Which design meets both needs?"
+        answers:
+          - { value: "Keep the search stage adaptive, and fix the order synthesis, citation check, report in code with a gate before the report step", correct: true }
+          - { value: "Keep the free order, and add to the coordinator prompt that the citation check must always pass before the report", correct: false }
+          - { value: "Replace the coordinator with a fully fixed pipeline: three searches, one analysis, one synthesis, one check, one report", correct: false }
+          - { value: "Keep the free order, and add a reviewer subagent that flags each generated report whose citations were not checked", correct: false }
+        explanation: >-
+          The two needs sit at different stages: the search stage needs dynamic decomposition, while the order of the
+          last steps is a rule that needs an enforced pipeline with a programmatic gate. A prompt instruction is
+          what fails in 7% of the runs today. A fully fixed pipeline removes the flexible follow-up searches. A
+          reviewer after generation detects the violation but does not prevent it.
+        documentation: "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices"
+
+  - name: "1.7 Session state and forking"
+    questions:
+      - id: "D1T7-01"
+        type: "single"
+        question: "You are 40 minutes into an interactive Claude Code session that you started without a name. Tomorrow you want to return to this conversation with `claude --resume auth-refactor`. Which step gives the running session that name?"
+        answers:
+          - { value: "Run `/resume auth-refactor` at the prompt of the running session", correct: false }
+          - { value: "Run `claude -n auth-refactor` in a second terminal in the same directory", correct: false }
+          - { value: "Run `/export auth-refactor` at the prompt of the running session", correct: false }
+          - { value: "Run `/rename auth-refactor` at the prompt of the running session", correct: true }
+        explanation: >-
+          `/rename <name>` sets the name of the session that is running, and a named session can be resumed directly
+          with `claude --resume <name>`. `/resume <name>` switches to another session that already has this name.
+          `claude -n` sets a name at startup, so in a second terminal it starts a new, empty session with that name.
+          `/export` writes the conversation to a file and does not name the session.
+        documentation: "https://code.claude.com/docs/en/sessions#name-your-sessions"
+
+      - id: "D1T7-02"
+        type: "single"
+        question: "Scenario: Developer Productivity with Claude. On Monday an Agent SDK application forked analysis session A to draft a full rewrite, and the fork produced a first design. The application stored only the ID of session A. On Tuesday it calls `query()` with `resume` set to that ID and `fork_session=True`, and asks the agent to continue the rewrite design. The agent knows the analysis but nothing of Monday's design. Which change is correct?"
+        answers:
+          - { value: "Resume session A without the fork option, because a fork writes its turns back to the original session", correct: false }
+          - { value: "Set `continue_conversation=True` together with the ID of session A, so that the newest fork is selected", correct: false }
+          - { value: "Store the session ID that the fork reported on Monday, and resume that ID without the fork option", correct: true }
+          - { value: "Keep the call and raise `max_turns`, so that the new fork has enough turns to load Monday's design", correct: false }
+        explanation: >-
+          A fork is a separate session with its own session ID, and its turns are saved under that ID; session A keeps
+          only the analysis. Tuesday's call therefore created a second fork of A, which starts from the analysis
+          again. The application must capture the ID of the fork from its messages and resume that ID. A fork never
+          writes back to the original, so a plain resume of A also lacks the design. Continue takes no ID: it opens
+          the most recent session in the directory, which is not reliably Monday's fork. A turn limit does not add
+          history that the session does not hold.
+        documentation: "https://code.claude.com/docs/en/agent-sdk/sessions"
+
+      - id: "D1T7-03"
+        type: "single"
+        question: "Scenario: Developer Productivity with Claude. On Monday the agent analyzed 43 files of an authentication service in a named session. On Tuesday a teammate merged a change that moved `validateToken` and edited 3 of these files. You resume the session and the agent describes `validateToken` at its old location. The analysis of the other 40 files is still valid. Which step is the most effective?"
+        answers:
+          - { value: "Start a new session and let the agent explore all 43 files again, so that no old result stays in the context", correct: false }
+          - { value: "Fork the resumed session, so that the new branch starts from the same analysis without the outdated file content", correct: false }
+          - { value: "Tell the resumed session which 3 files changed and ask it to read them again and to update its conclusions", correct: true }
+          - { value: "Continue in the resumed session with no extra step, because the agent compares each file with the disk on resume", correct: false }
+        explanation: >-
+          A session stores the conversation, with the earlier tool results, not the filesystem, so the agent keeps
+          the old file content until it reads the files again. Naming the 3 changed files gives a targeted
+          re-analysis and keeps the 40 valid results. A full new exploration repeats work that is still correct. A
+          fork copies the same history, old content included. Nothing re-reads files on resume.
+        documentation: "https://code.claude.com/docs/en/agent-sdk/sessions"
+
+      - id: "D1T7-04"
+        type: "single"
+        question: "Scenario: Developer Productivity with Claude. Three weeks ago the agent analyzed a service in a long session. Since then a migration from REST to gRPC rewrote about 70% of the analyzed files. When you resume the session, the agent often contradicts the current code, because it reasons from the file content that it read three weeks ago. The design goals and two decisions from that session are still valid. Which approach is the most reliable?"
+        answers:
+          - { value: "Resume the session, list all rewritten files in one message and ask the agent to read each of them again", correct: false }
+          - { value: "Resume the session and compact it first, so that the old tool results take less space in the context window", correct: false }
+          - { value: "Fork the session and continue in the fork, so that the old tool results stay behind in the original session", correct: false }
+          - { value: "Start a new session with a structured summary of the valid goals and decisions, and let the agent read the current code", correct: true }
+        explanation: >-
+          When most earlier tool results are stale, the valid part is small: put it in a structured summary and pass
+          it into a fresh session, which then reads the current files. A resumed session that re-reads 70% of the
+          files still holds the old content next to the new, so the contradictions stay possible. Compaction
+          summarizes the stale content and keeps its claims. A fork starts with a copy of the full history.
+        documentation: "https://code.claude.com/docs/en/agent-sdk/sessions"
+
+      - id: "D1T7-05"
+        type: "single"
+        question: "An Agent SDK application resumes session A with the fork option set. Which statement describes the result?"
+        answers:
+          - { value: "Session A becomes read-only, and all later messages go to the fork under a new session ID", correct: false }
+          - { value: "A new session with its own ID starts from a copy of A's history, and A itself stays unchanged", correct: true }
+          - { value: "The fork and session A share one transcript, so that each new message appears in both sessions", correct: false }
+          - { value: "A new session starts with A's history and a snapshot of the files, so that its edits are isolated", correct: false }
+        explanation: >-
+          A fork creates a new session that starts with a copy of the original's history and gets its own session
+          ID; the original's ID and history stay unchanged, and both sessions can be resumed separately. The
+          original is not locked, and the two do not share a transcript. A fork branches the conversation only: file
+          edits by a forked agent are real and visible to every session in the same directory.
+        documentation: "https://code.claude.com/docs/en/agent-sdk/sessions"
+
+      - id: "D1T7-06"
+        type: "single"
+        question: "Scenario: Developer Productivity with Claude. From one analysis session the team created two forks. Fork 1 implemented a caching layer, fork 2 an index-based approach, both at the same time in the same working directory. Afterwards the tests fail in both, and the diff shows edits of both approaches mixed in the same files. What is the most likely root cause?"
+        answers:
+          - { value: "The two forks share the transcript of the original session, so the tool results of one fork reached the other", correct: false }
+          - { value: "The two forks reuse the session ID of the original session, so the SDK merged their turns into one conversation", correct: false }
+          - { value: "A fork branches the conversation history but not the filesystem, so both forks edited the same files on disk", correct: true }
+          - { value: "A fork drops the earlier tool results of the original, so both forks worked without the shared analysis", correct: false }
+        explanation: >-
+          Forking branches the conversation history, not the filesystem: edits by a forked agent are real and visible
+          to any session in the same directory. Parallel implementation branches therefore need separate checkouts,
+          for example one git worktree each, or file checkpointing. Each fork has its own session ID and its own
+          history, and that history starts with a full copy of the original's, analysis included.
+        documentation: "https://code.claude.com/docs/en/agent-sdk/sessions"
+
+      - id: "D1T7-07"
+        type: "multiple"
+        question: "Scenario: Developer Productivity with Claude. For five situations the team must decide between resuming the existing session and starting a new session with an injected summary. In which situations is a new session with a summary the better choice? (choose 2)"
+        answers:
+          - { value: "Most of the files that the session analyzed were rewritten by a large merge after the session ended", correct: true }
+          - { value: "The run ended with `error_max_turns` halfway through a task, and the code has not changed since then", correct: false }
+          - { value: "The session holds two failed approaches, and the agent keeps returning to their details after two corrections", correct: true }
+          - { value: "An hour after the analysis, with no change to the code, you want the agent to implement what it proposed", correct: false }
+          - { value: "You want to try a second design while you keep the option to return to the current thread unchanged", correct: false }
+        explanation: >-
+          A new session with a summary wins when the old context does more harm than good: stale tool results after
+          a large rewrite, or failed attempts that the agent keeps re-reading. After a turn limit with unchanged
+          code, resume with a higher limit, and a follow-up on a fresh analysis is the standard case for resume. A
+          second design next to an intact original is the case for a fork.
+        documentation: "https://code.claude.com/docs/en/best-practices"
+
+      - id: "D1T7-08"
+        type: "single"
+        question: "Scenario: Customer Support Resolution Agent. The backend handles all customers from one working directory. For each new message it calls `query()` with `continue_conversation=True`. Under load, the agent sometimes answers a customer with details of the order of another customer. What is the most effective fix?"
+        answers:
+          - { value: "Add a system prompt rule that the agent must call `get_customer` again before it mentions any order detail", correct: false }
+          - { value: "Store the `session_id` from each customer's result message and pass that ID to `resume` on the next message", correct: true }
+          - { value: "Set `fork_session=True` on every call, so that each message of a customer starts from its own copy of the history", correct: false }
+          - { value: "Process the messages of all customers one at a time in a queue, so that two calls never run at the same moment", correct: false }
+        explanation: >-
+          Continue picks the most recent session in the current directory, which under load belongs to whichever
+          customer wrote last. Resume takes a specific session ID, and that is required when an application has
+          several sessions, such as one per user. A prompt rule does not change which history is loaded. A fork of
+          the most recent session copies the wrong customer's history. A queue keeps the same lookup, so the next
+          customer still continues the previous customer's session.
+        documentation: "https://code.claude.com/docs/en/agent-sdk/sessions"
+
+      - id: "D1T7-09"
+        type: "single"
+        question: "Scenario: Code Generation with Claude Code. An engineer runs three investigations in one repository over a week: a memory leak, a slow query and a flaky test. Each morning the engineer starts with `claude --continue` and often lands in the wrong investigation, then loses time on the search for the right one. Which change is the most effective?"
+        answers:
+          - { value: "Keep all three investigations in one long session, so that `claude --continue` always opens the right one", correct: false }
+          - { value: "Start a new session each morning and paste the notes of the day before into the first prompt of that session", correct: false }
+          - { value: "Give the session of each investigation a name once, and open the one you need with `claude --resume <name>`", correct: true }
+          - { value: "Add `--fork-session` to `claude --continue` each morning, so that each day gets a separate copy of the session", correct: false }
+        explanation: >-
+          `--continue` always opens the most recent session in the directory. A session with a name can be resumed
+          directly with `claude --resume <name>`, which is the documented way to work on several tasks in parallel.
+          One session for three unrelated tasks mixes their context. A new session each day throws away analysis
+          that is still valid. A fork of the most recent session is a copy of the wrong investigation as often as
+          before.
+        documentation: "https://code.claude.com/docs/en/sessions#name-your-sessions"
+
+      - id: "D1T7-10"
+        type: "single"
+        question: "Scenario: Multi-Agent Research System. Step 1 of a pipeline runs the coordinator on CI worker A and saves the session ID. Step 2 starts in a fresh container on worker B, passes the saved ID to `resume` with a follow-up prompt, and the agent has none of the context of step 1. No session store is configured. What is the most likely root cause?"
+        answers:
+          - { value: "The session transcript is a local file on the machine that created it, and worker B does not have that file", correct: true }
+          - { value: "A session ID is valid only until the `query()` call that created it returns its result message to the caller", correct: false }
+          - { value: "The `resume` option restores context only in combination with `fork_session`, which step 2 does not set", correct: false }
+          - { value: "A session can be resumed only by the process that created it, so a second process always starts without context", correct: false }
+        explanation: >-
+          Session files are local to the machine that created them, under `~/.claude/projects/`. Another host can
+          resume only when the transcript is mirrored through a session store or the file is moved there; the docs
+          also suggest capturing the results and passing them into a fresh session's prompt. A session ID does not
+          expire when the query returns, `resume` works without a fork, and a restarted process on the same machine
+          can resume.
+        documentation: "https://code.claude.com/docs/en/agent-sdk/sessions"

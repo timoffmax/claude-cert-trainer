@@ -1,0 +1,32 @@
+# Optional dev server for a computer without PHP: docker compose up, then open http://127.0.0.1:8010 and log in as
+# admin / change-me-now. The project folder is mounted at /app, so vendor/ and var/ (the dev database) are the same as
+# on the host. It runs the docs/install.md "Quick start" commands with the PHP and Composer of the image
+# (dev/Dockerfile).
+# Run it as your own user, so the files it writes stay yours: HOST_UID="$(id -u)" HOST_GID="$(id -g)" docker compose up
+# (not UID and GID: bash and zsh do not let a command set them). The quality checks run in the same image:
+# docker compose run --rm --user "$(id -u):$(id -g)" app make qa
+name: claude-cert-trainer
+
+services:
+  app:
+    build: dev
+    # The CI "quality" job builds this tag first, so "docker compose run" there builds nothing.
+    image: claude-cert-trainer-dev:latest
+    init: true
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    working_dir: /app
+    volumes:
+      - .:/app
+    environment:
+      HOME: /app/var/home
+      COMPOSER_HOME: /app/var/composer
+    # Published on the loopback address of the host only: the app inside listens on all container interfaces.
+    ports:
+      - "127.0.0.1:${PORT:-8010}:8010"
+    command: >-
+      sh -c 'composer install --no-interaction
+      && php bin/console doctrine:migrations:migrate --no-interaction
+      && php bin/console app:bank:import --if-changed
+      && tools/fetch-tailwind
+      && php bin/console tailwind:build
+      && exec php -S 0.0.0.0:8010 -t public'

@@ -1,0 +1,34 @@
+#!/bin/sh
+# Download the pinned composer.phar to tools/composer.phar and check it against tools/composer.sha256sums (the
+# sha256 that getcomposer.org publishes for that version). Keeps a file that already has the right digest.
+set -eu
+
+TOOLS="$(cd "$(dirname "$0")" && pwd)"
+SUMS="$TOOLS/composer.sha256sums"
+OUTPUT="$TOOLS/composer.phar"
+
+die() {
+  printf 'fetch-composer: %s\n' "$1" >&2
+  exit 1
+}
+
+expected="$(awk 'NR == 1 { print $1 }' "$SUMS")"
+version="$(awk 'NR == 1 { sub(/^composer-/, "", $2); sub(/\.phar$/, "", $2); print $2 }' "$SUMS")"
+
+if [ -f "$OUTPUT" ] && [ "$("$TOOLS/sha256" "$OUTPUT")" = "$expected" ]; then
+  exit 0
+fi
+
+partial="$OUTPUT.download"
+rm -f "$partial"
+printf 'download composer %s\n' "$version" >&2
+curl -fL --proto '=https' --tlsv1.2 --retry 3 -o "$partial" "https://getcomposer.org/download/$version/composer.phar"
+actual="$("$TOOLS/sha256" "$partial")"
+
+if [ "$actual" != "$expected" ]; then
+  rm -f "$partial"
+  die "composer $version has sha256 $actual, the pinned digest is $expected: deleted"
+fi
+
+mv -f "$partial" "$OUTPUT"
+printf 'wrote %s (composer %s, sha256 ok)\n' "$OUTPUT" "$version" >&2

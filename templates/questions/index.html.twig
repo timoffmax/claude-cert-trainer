@@ -1,0 +1,156 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Questions{% endblock %}
+
+{% block width %}max-w-5xl{% endblock %}
+
+{% block body %}
+    <h1>Questions</h1>
+
+    <section class="card needs-review">
+        <h2>Needs review</h2>
+        {% if review_fixes is empty %}
+            <p class="placeholder mb-0">No fix needs review. A fix needs review when the bank changes or drops its question after you saved the fix.</p>
+        {% else %}
+            <p class="hint">
+                A stale fix: the question changed in the bank after you saved the fix. The bank's answers grade it, and
+                it does not count, until you open it and save its fix again (or remove it).
+                A fix of a retired question: the bank dropped the question or gave it a new id, which makes a new
+                question. Find the new question and save the fix there again; the fix does not move by itself.
+            </p>
+            <ul class="stale-fixes m-0 grid list-none gap-2 p-0">
+                {% for fix in review_fixes %}
+                    <li class="rounded-xl border border-line px-4 py-3">
+                        <a class="wrap-anywhere" href="{{ path('app_question_show', {id: fix.question.id}) }}">{{ fix.question.text|length > 120 ? "#{fix.question.text|slice(0, 120)}…" : fix.question.text }}</a>
+                        <span class="mt-1 flex flex-wrap items-center gap-2">
+                            <span class="fix-status fix-{{ fix.status.value }}">{{ fix.status.value }}</span>
+                            {% if fix.question.retired %}<span class="stale-mark">question retired</span>{% elseif fix.stale %}<span class="stale-mark">stale</span>{% endif %}
+                            <span class="hint date">saved {{ fix.updatedAt|date('Y-m-d H:i') }} UTC</span>
+                        </span>
+                    </li>
+                {% endfor %}
+            </ul>
+        {% endif %}
+    </section>
+
+    {#- Phones: one field per row; wider screens: two or four columns. -#}
+    <form class="question-filter card grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4" method="get" action="{{ path('app_questions') }}">
+        <label class="grid gap-1 text-sm font-medium">Bank
+            <select name="bank">
+                <option value="">Any</option>
+                {% for bank in banks %}
+                    <option value="{{ bank.value }}"{% if filter.bank == bank %} selected{% endif %}>{{ bank.value }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <label class="grid gap-1 text-sm font-medium">Domain
+            <select name="topic">
+                <option value="">Any</option>
+                {% for topic in topics %}
+                    <option value="{{ topic.value }}"{% if filter.topic == topic %} selected{% endif %}>{{ topic.label }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <label class="grid gap-1 text-sm font-medium">Relevance
+            <select name="relevance">
+                <option value="">Any</option>
+                {% for relevance in relevances %}
+                    <option value="{{ relevance.value }}"{% if filter.relevance == relevance %} selected{% endif %}>{{ relevance.value }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <label class="grid gap-1 text-sm font-medium">Fix
+            <select name="fix">
+                <option value="">Any</option>
+                {% for fix_filter in fix_filters %}
+                    <option value="{{ fix_filter.value }}"{% if filter.fix == fix_filter %} selected{% endif %}>{{ fix_filter.label }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <label class="grid gap-1 text-sm font-medium">Check
+            <select name="check">
+                <option value="">Any</option>
+                {% for check_filter in check_filters %}
+                    <option value="{{ check_filter.value }}"{% if filter.check == check_filter %} selected{% endif %}>{{ check_filter.label }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <label class="grid gap-1 text-sm font-medium sm:col-span-2 lg:col-span-3">Search
+            <input type="search" name="q" value="{{ filter.search }}" maxlength="{{ search_max_length }}" placeholder="Question text or stable key">
+        </label>
+        <label class="choice self-end">
+            <input type="checkbox" name="retired" value="1"{% if filter.includesRetired %} checked{% endif %}>
+            Include retired
+        </label>
+        <div class="flex items-center gap-3 self-end">
+            <button type="submit" class="btn btn-primary flex-1 sm:flex-none">Filter</button>
+            <a class="tap-link" href="{{ path('app_questions') }}">Clear</a>
+        </div>
+    </form>
+
+    <p class="result-count text-sm text-muted">{{ total }} question{{ total == 1 ? '' : 's' }}{% if page_count > 1 %}, page {{ filter.page }} of {{ page_count }}{% endif %}.{% if filter.check %} <span class="check-sort">The lowest trust comes first; outdated checks do not count.</span>{% endif %}</p>
+
+    {% if questions is not empty %}
+        {#- Phones: one card per question, the text first, then id, bank, domain, relevance, fix and answer check. -#}
+        <div class="sm:overflow-x-auto sm:rounded-2xl sm:border sm:border-line sm:bg-surface">
+            <table class="questions data-table stack-table">
+                <thead>
+                    <tr>
+                        <th scope="col">#</th>
+                        <th scope="col">Question</th>
+                        <th scope="col">Bank</th>
+                        <th scope="col">Domain</th>
+                        <th scope="col">Relevance</th>
+                        <th scope="col">Fix</th>
+                        <th scope="col">Check</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for question in questions %}
+                        {% set fix = fixes[question.id] ?? null %}
+                        {% set check = checks[question.id] ?? null %}
+                        <tr class="question-row max-sm:flex max-sm:flex-wrap max-sm:gap-x-3 max-sm:gap-y-1 max-sm:text-sm{% if question.retired %} is-retired opacity-60{% endif %}">
+                            <td class="meta id-cell text-muted max-sm:font-normal max-sm:before:content-['#']">{{ question.id }}</td>
+                            <td class="question-cell max-sm:-order-1 max-sm:basis-full max-sm:text-base">
+                                <a class="wrap-anywhere" href="{{ path('app_question_show', {id: question.id}) }}">{{ question.text|length > 140 ? "#{question.text|slice(0, 140)}…" : question.text }}</a>
+                                {% if question.retired %}<span class="hint">(retired)</span>{% endif %}
+                            </td>
+                            <td class="meta text-muted">{{ question.bank.value }}</td>
+                            <td class="meta text-muted">{{ question.examTopic.label }}</td>
+                            <td class="meta text-muted">{{ question.relevance.value }}</td>
+                            <td class="meta">
+                                {% if fix %}
+                                    <span class="fix-status fix-{{ fix.status.value }}">{{ fix.status.value }}</span>
+                                    {% if fix.stale %}<span class="stale-mark">stale</span>{% endif %}
+                                {% else %}
+                                    <span class="text-muted">–</span>
+                                {% endif %}
+                            </td>
+                            <td class="meta check-cell">
+                                {% if check and check.stale %}
+                                    <span class="check-outdated text-muted"><span class="sm:hidden">check </span>outdated</span>
+                                {% elseif check %}
+                                    <span class="check-verdict check-{{ check.verdict.value }}">{{ check.verdict.label }}</span>
+                                    <span class="check-trust text-muted">trust {{ check.trust }}%</span>
+                                {% else %}
+                                    <span class="text-muted max-sm:hidden">–</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% endif %}
+
+    {% if page_count > 1 %}
+        <nav class="pager mt-4 flex justify-between gap-3" aria-label="Pages">
+            {% if filter.page > 1 %}
+                <a class="btn btn-secondary" href="{{ path('app_questions', filter.onPage(filter.page - 1).toQuery()) }}" rel="prev">Previous</a>
+            {% endif %}
+            {% if filter.page < page_count %}
+                <a class="btn btn-secondary ml-auto" href="{{ path('app_questions', filter.onPage(filter.page + 1).toQuery()) }}" rel="next">Next</a>
+            {% endif %}
+        </nav>
+    {% endif %}
+{% endblock %}

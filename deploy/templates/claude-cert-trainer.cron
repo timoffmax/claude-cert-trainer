@@ -1,0 +1,5 @@
+# claude-cert-trainer: start the units after boot (the data volume may mount late) and check them every 15 min.
+# Template: deploy/render-site fills APP_ROOT; install.sh fills CRON_USER with the name of uid 0 on the server
+# (on some systems that name is not "root") and installs the result as /etc/cron.d/claude-cert-trainer.
+@reboot @CRON_USER@ for i in $(seq 1 120); do [ -x @APP_ROOT@/app/deploy/ensure-running ] && exec @APP_ROOT@/app/deploy/ensure-running; sleep 5; done
+*/15 * * * * @CRON_USER@ [ -x @APP_ROOT@/app/deploy/ensure-running ] && @APP_ROOT@/app/deploy/ensure-running

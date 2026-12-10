@@ -1,0 +1,3 @@
+{#- What a new start does to the open quiz: a training, drill or review run with an answer finishes with its answers, any other is
+    abandoned. `starter` names the start ("a new one", "a drill", "a review"). -#}
+{% if attempt.keepsAnswersOnNewStart %}Starting {{ starter }} finishes it and keeps your answers.{% else %}Starting {{ starter }} abandons it.{% endif %}

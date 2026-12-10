@@ -1,0 +1,368 @@
+#!/usr/bin/env bash
+# Render the site-specific deploy files from deploy/templates/ and a site file (keys: deploy/site.env.example).
+#
+#   deploy/render-site render SITE_FILE BUILD_DIR   write BUILD_DIR/deploy/<templates> and BUILD_DIR/.env.prod.local
+#   deploy/render-site value SITE_FILE KEY          print one checked value
+#
+# The site file is read as data, never sourced, and every value must match its pattern. A key in MAY_BE_ABSENT may
+# be left out (older site files); it is then empty. The cron keeps @CRON_USER@: install.sh fills it on the server.
+# render also checks BIND_ADDRESS and TLS_NAMES against TRUSTED_HOSTS like the app (check-trusted-hosts.php, with the
+# vendor/ of the tree that holds this script) under $PHP, else tools/php next to deploy/; bin/deploy passes tools/php.
+# Works with bash 3.2 (macOS) and later.
+set -euo pipefail
+shopt -u patsub_replacement 2>/dev/null || true
+
+DEPLOY_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+TEMPLATE_DIR="$DEPLOY_DIR/templates"
+TRUSTED_HOSTS_CHECK="$DEPLOY_DIR/check-trusted-hosts.php"
+PROJECT_PHP="$DEPLOY_DIR/../tools/php"
+TEMPLATES=(Caddyfile claude-cert-trainer.service claude-cert-trainer-backup.service claude-cert-trainer-backup.timer claude-cert-trainer.cron)
+KEYS=(DEPLOY_HOST SERVER_ARCH APP_ROOT SITE_LABEL BIND_ADDRESS PORT LAN_CIDR TRUSTED_HOSTS EXTRA_INACCESSIBLE_PATHS
+  APP_TIMEZONE TLS_NAMES)
+OPTIONAL_KEYS=" DEPLOY_HOST EXTRA_INACCESSIBLE_PATHS APP_TIMEZONE TLS_NAMES "
+MAY_BE_ABSENT=" TLS_NAMES "
+CRON_PLACEHOLDER=@CRON_USER@
+PROD_ENV_FILE=.env.prod.local
+IPV4='([0-9]{1,3}\.){3}[0-9]{1,3}'
+PATH_PART='/[A-Za-z0-9._@/-]+'
+DNS_NAME='[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*'
+NO_QUOTE_OR_SPACE="^[^'[:space:]]+\$"
+# A last label that browsers parse as an IPv4 number (decimal or 0x hex).
+NUMERIC_LAST_LABEL='(^|\.)([0-9]+|0[xX][0-9a-fA-F]*)$'
+MAX_LABEL_LENGTH=63
+MAX_NAME_LENGTH=253
+
+die() {
+  printf 'render-site: %s\n' "$1" >&2
+  exit 1
+}
+
+pattern_of() {
+  # pattern_of KEY: the extended regular expression that a value of KEY must match.
+  case "$1" in
+    DEPLOY_HOST) printf '%s' '^[A-Za-z0-9._@-]*$' ;;
+    SERVER_ARCH) printf '%s' '^(x86_64|aarch64)$' ;;
+    APP_ROOT) printf '%s' "^${PATH_PART}\$" ;;
+    SITE_LABEL) printf '%s' '^[A-Za-z0-9 ._-]+$' ;;
+    BIND_ADDRESS) printf '%s' "^${IPV4}\$" ;;
+    PORT) printf '%s' '^[1-9][0-9]{0,4}$' ;;
+    LAN_CIDR) printf '%s' "^${IPV4}/[0-9]{1,2}( ${IPV4}/[0-9]{1,2})*\$" ;;
+    TRUSTED_HOSTS) printf '%s' "$NO_QUOTE_OR_SPACE" ;;
+    EXTRA_INACCESSIBLE_PATHS) printf '%s' "^(-?${PATH_PART}( -?${PATH_PART})*)?\$" ;;
+    APP_TIMEZONE) printf '%s' '^[A-Za-z_]+(/[A-Za-z0-9_+-]+){0,2}$' ;;
+    TLS_NAMES) printf '%s' "^(${DNS_NAME}( ${DNS_NAME})*)?\$" ;;
+  esac
+}
+
+is_known_key() {
+  local key
+
+  for key in "${KEYS[@]}"; do
+    if [ "$key" = "$1" ]; then
+      return 0
+    fi
+  done
+
+  return 1
+}
+
+check_value() {
+  # check_value KEY VALUE: die unless VALUE fits KEY.
+  local pattern
+
+  pattern="$(pattern_of "$1")"
+
+  if ! [[ $2 =~ $pattern ]]; then
+    die "$1='$2' does not match $pattern"
+  fi
+
+  case "$2" in
+    *..* | *//*)
+      if [ "$1" = "APP_ROOT" ] || [ "$1" = "EXTRA_INACCESSIBLE_PATHS" ]; then
+        die "$1='$2' holds '..' or '//'"
+      fi
+      ;;
+  esac
+
+  if [ "$1" = "PORT" ] && [ "$2" -gt 65535 ]; then
+    die "PORT=$2 is above 65535"
+  fi
+}
+
+read_site() {
+  # read_site FILE: set SITE_<KEY> for every key; die on an unknown, repeated, missing or bad key.
+  local line
+  local key
+  local value
+  local seen=" "
+
+  if [ ! -f "$1" ]; then
+    die "no site file $1: copy deploy/site.env.example to deploy/site.env and edit it"
+  fi
+
+  while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in
+      '' | '#'*) continue ;;
+    esac
+
+    if ! [[ $line =~ ^([A-Z_]+)=(.*)$ ]]; then
+      die "$1: not a KEY=VALUE line: $line"
+    fi
+
+    key="${BASH_REMATCH[1]}"
+    value="${BASH_REMATCH[2]}"
+
+    if [[ $value =~ ^\'(.*)\'$ ]]; then
+      value="${BASH_REMATCH[1]}"
+    fi
+
+    if ! is_known_key "$key"; then
+      die "$1: unknown key $key"
+    fi
+
+    case "$seen" in
+      *" $key "*) die "$1: $key is set twice" ;;
+    esac
+
+    seen="$seen$key "
+    printf -v "SITE_$key" '%s' "$value"
+  done < "$1"
+
+  for key in "${KEYS[@]}"; do
+    case "$seen$MAY_BE_ABSENT" in
+      *" $key "*) ;;
+      *) die "$1: $key is missing" ;;
+    esac
+
+    case "$seen" in
+      *" $key "*) ;;
+      *) printf -v "SITE_$key" '%s' "" ;;
+    esac
+
+    value="$(site_value "$key")"
+
+    case "$OPTIONAL_KEYS" in
+      *" $key "*)
+        if [ -z "$value" ]; then
+          continue
+        fi
+        ;;
+    esac
+
+    check_value "$key" "$value"
+  done
+
+  check_tls_names
+}
+
+check_tls_names() {
+  # Die on a TLS name that is repeated, numeric or too long.
+  local names
+  local address
+  local name
+  local key
+  local label
+  local labels
+  local seen=" "
+
+  names="$(site_value TLS_NAMES)"
+  address="$(site_value BIND_ADDRESS)"
+
+  for name in $names; do
+    if [ "$name" = "$address" ]; then
+      die "TLS_NAMES: $name is BIND_ADDRESS, which the certificate holds already"
+    fi
+
+    key="$(printf '%s' "$name" | tr '[:upper:]' '[:lower:]')"
+
+    case "$seen" in
+      *" $key "*) die "TLS_NAMES: $name is there twice (names are case-insensitive)" ;;
+    esac
+
+    seen="$seen$key "
+
+    if [[ $name =~ $NUMERIC_LAST_LABEL ]]; then
+      die "TLS_NAMES: $name ends in a numeric label, which browsers read as an IPv4 address (an IP address goes into BIND_ADDRESS only)"
+    fi
+
+    if [ "${#name}" -gt "$MAX_NAME_LENGTH" ]; then
+      die "TLS_NAMES: $name is longer than $MAX_NAME_LENGTH characters"
+    fi
+
+    labels="${name//./ }"
+
+    for label in $labels; do
+      if [ "${#label}" -gt "$MAX_LABEL_LENGTH" ]; then
+        die "TLS_NAMES: the label $label of $name is longer than $MAX_LABEL_LENGTH characters"
+      fi
+    done
+  done
+}
+
+trusted_hosts_php() {
+  # The PHP of the TRUSTED_HOSTS check: $PHP, else tools/php next to deploy/; dies without one.
+  local result="${PHP:-}"
+
+  if [ -z "$result" ] && [ -x "$PROJECT_PHP" ]; then
+    result="$PROJECT_PHP"
+  fi
+
+  if [ -z "$result" ]; then
+    die "no PHP for the TRUSTED_HOSTS check: set PHP to a PHP CLI (bin/deploy passes tools/php)"
+  fi
+
+  printf '%s' "$result"
+}
+
+check_trusted_hosts() {
+  # Die unless the app trusts BIND_ADDRESS and each TLS name: TRUSTED_HOSTS split and matched like Symfony (its
+  # Request class), because the app answers any other host 400.
+  local php
+  local trusted
+  local address
+  local names
+  local message
+
+  php="$(trusted_hosts_php)"
+  trusted="$(site_value TRUSTED_HOSTS)"
+  address="$(site_value BIND_ADDRESS)"
+  names="$(site_value TLS_NAMES)"
+  # shellcheck disable=SC2086 # one argument per TLS name
+  message="$("$php" "$TRUSTED_HOSTS_CHECK" "$trusted" "$address" $names 2>&1)" || die "${message:-$TRUSTED_HOSTS_CHECK failed under $php}"
+}
+
+site_value() {
+  local name="SITE_$1"
+
+  printf '%s' "${!name}"
+}
+
+inaccessible_paths() {
+  local extra
+
+  extra="$(site_value EXTRA_INACCESSIBLE_PATHS)"
+  printf '%s/credentials%s' "$(site_value APP_ROOT)" "${extra:+ $extra}"
+}
+
+site_addresses() {
+  # The Caddy site addresses: https://<BIND_ADDRESS>:<PORT>, then one per TLS name, comma-separated.
+  local port
+  local names
+  local name
+  local result
+
+  port="$(site_value PORT)"
+  names="$(site_value TLS_NAMES)"
+  result="https://$(site_value BIND_ADDRESS):$port"
+
+  for name in $names; do
+    result="$result, https://$name:$port"
+  done
+
+  printf '%s' "$result"
+}
+
+render_text() {
+  # render_text TEMPLATE_TEXT: the text with every @KEY@ replaced.
+  local text="$1"
+  local key
+  local value
+
+  for key in "${KEYS[@]}"; do
+    value="$(site_value "$key")"
+    text="${text//@$key@/$value}"
+  done
+
+  value="$(inaccessible_paths)"
+  text="${text//@INACCESSIBLE_PATHS@/$value}"
+  value="$(site_addresses)"
+  text="${text//@SITE_ADDRESSES@/$value}"
+  printf '%s' "$text"
+}
+
+render_file() {
+  # render_file NAME OUT_DIR: render one template; die when an unknown placeholder is left.
+  local text
+  local rest
+  local left
+
+  text="$(cat "$TEMPLATE_DIR/$1"; printf x)"
+  text="${text%x}"
+  text="$(render_text "$text"; printf x)"
+  text="${text%x}"
+  rest="${text//$CRON_PLACEHOLDER/}"
+  left="$(printf '%s' "$rest" | grep -o -E '@[A-Z_]+@' | head -n 1 || true)"
+
+  if [ -n "$left" ]; then
+    die "$1: placeholder $left has no value"
+  fi
+
+  printf '%s' "$text" > "$2/$1.tmp"
+  mv -f "$2/$1.tmp" "$2/$1"
+}
+
+prod_env() {
+  # prod_env TIMEZONE TRUSTED_HOSTS DEFAULT_URI: the text of .env.prod.local; an empty time zone keeps the default
+  # of .env.
+  printf '# Rendered by deploy/render-site from the site file. Do not edit.\n'
+
+  if [ -n "$1" ]; then
+    printf 'APP_TIMEZONE=%s\n' "$1"
+  fi
+
+  printf "TRUSTED_HOSTS='%s'\n" "$2"
+  printf 'DEFAULT_URI=%s\n' "$3"
+}
+
+site_default_uri() {
+  # The base URL of console commands: https://<first TLS name>:<PORT>, else https://<BIND_ADDRESS>:<PORT>.
+  local names
+  local host
+  local port
+
+  names="$(site_value TLS_NAMES)"
+  host="$(site_value BIND_ADDRESS)"
+  port="$(site_value PORT)"
+
+  if [ -n "$names" ]; then
+    host="${names%% *}"
+  fi
+
+  printf 'https://%s:%s' "$host" "$port"
+}
+
+render() {
+  # render SITE_FILE BUILD_DIR
+  local name
+  local out="$2/deploy"
+  local default_uri
+
+  read_site "$1"
+  check_trusted_hosts
+  default_uri="$(site_default_uri)"
+  mkdir -p "$out"
+
+  for name in "${TEMPLATES[@]}"; do
+    render_file "$name" "$out"
+  done
+
+  prod_env "$(site_value APP_TIMEZONE)" "$(site_value TRUSTED_HOSTS)" "$default_uri" > "$2/$PROD_ENV_FILE"
+}
+
+case "${1:-}" in
+  render)
+    [ "$#" -eq 3 ] || die "usage: render-site render SITE_FILE BUILD_DIR"
+    render "$2" "$3"
+    ;;
+  value)
+    [ "$#" -eq 3 ] || die "usage: render-site value SITE_FILE KEY"
+    is_known_key "$3" || die "unknown key $3"
+    read_site "$2"
+    site_value "$3"
+    printf '\n'
+    ;;
+  *)
+    sed -n '2,8p' "$0"
+    exit 2
+    ;;
+esac
