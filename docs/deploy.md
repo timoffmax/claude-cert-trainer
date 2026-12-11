@@ -89,8 +89,7 @@ The layout under `<APP_ROOT>`:
 The units:
 
 - `claude-cert-trainer.service`: the web server. Each start runs the cache warmup, a backup, the migrations and the
-  bank import first. A failed import is logged, and the app starts on the stored questions. The `Description` line
-  of the unit still names only the Architect exam; the unit serves both certifications.
+  bank import first. A failed import is logged, and the app starts on the stored questions.
 - `claude-cert-trainer-backup.service` with `claude-cert-trainer-backup.timer`: the daily backup at 03:30.
 
 The cron job runs `deploy/ensure-running` at boot and every 15 minutes. It also starts the units when the data

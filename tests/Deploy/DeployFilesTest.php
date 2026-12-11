@@ -162,7 +162,7 @@ final class DeployFilesTest extends TestCase
         );
         self::assertContains('IPAddressAllow=192.0.2.0/24 198.51.100.0/24', $lines);
         self::assertContains('Type=exec', $lines);
-        self::assertContains('Description=claude-cert-trainer: Claude Architect exam trainer (test server, port 8793)', $lines);
+        self::assertContains('Description=claude-cert-trainer: Claude certification exam trainer (test server, port 8793)', $lines);
     }
 
     public function testCredentialNamesMatchTheProdEnvFile(): void

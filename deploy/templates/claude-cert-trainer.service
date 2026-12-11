@@ -1,4 +1,4 @@
-# claude-cert-trainer: the Claude Architect exam trainer, served by one FrankenPHP binary on
+# claude-cert-trainer: the Claude certification exam trainer, served by one FrankenPHP binary on
 # https://@BIND_ADDRESS@:@PORT@ (LAN only).
 # Template: deploy/render-site fills the placeholders from deploy/site.env (bin/deploy runs it in the build).
 # install.sh links /etc/systemd/system/claude-cert-trainer.service to the rendered file; ensure-running (root cron) starts
@@ -18,7 +18,7 @@
 # - %d (the credentials directory specifier) is refused; the app reads $CREDENTIALS_DIRECTORY from the
 #   environment instead (.env.prod).
 [Unit]
-Description=claude-cert-trainer: Claude Architect exam trainer (@SITE_LABEL@, port @PORT@)
+Description=claude-cert-trainer: Claude certification exam trainer (@SITE_LABEL@, port @PORT@)
 Wants=network-online.target
 After=network-online.target
 RequiresMountsFor=@APP_ROOT@
