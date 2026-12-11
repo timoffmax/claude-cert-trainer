@@ -52,6 +52,8 @@ example "1.1 Agentic loops". In the CCDV-F bank, the category is an objective of
 
 The header shows the code of the selected certification, for example **CCAR-F**. A new account starts with CCAR-F.
 
+![The open certification menu in the header with both certifications, CCAR-F selected](images/certification-switch.png)
+
 1. Select the code in the header. On a phone, open **Menu**: the certification buttons are below the links.
 2. Select a certification.
 
@@ -109,6 +111,8 @@ The **Roadmap** page is the study path to the exam of the selected certification
 6. **Register for the exam**: who can take an exam, and the certification page.
 7. **Go deeper** (optional): more courses. This stage does not count in the progress line.
 
+![The CCDV-F roadmap with the done marks, the Public and Partner marks and the stage totals](images/roadmap.png)
+
 About the links:
 
 - The courses, the exam guide and the certification pages are material of Anthropic on the sites of Anthropic. The
@@ -140,6 +144,8 @@ The dashboard is the start page. It shows these parts, from top to bottom:
 - **Next step**: one recommended action with one button.
 - The progress row and **Weakest domains**: only after your first scored answer.
 - **Practice** and **Exam simulation**: **New quiz** opens the wizard, and the other button starts the timed exam.
+
+![The dashboard with the next step, the progress row and the weakest domains](images/dashboard.png)
 
 The progress row shows five numbers:
 
@@ -180,6 +186,8 @@ open, its **Continue** or **Resume** is the main button.
 
 The **New quiz** page first names the selected certification. Below it is a wizard of three steps: **Mode**,
 **Domains** and **Start**. The last step shows a summary before you start.
+
+![The new-quiz wizard at its Start step, with the summary of the certification, the mode, the domains by the exam weights and the length](images/quiz-setup.png)
 
 1. Select the mode: **Training** or **Exam**.
 2. Optional: tick the exam domains to practise. Without a tick, the quiz takes every domain.
@@ -277,6 +285,8 @@ answers.
   questions in 120 minutes, all scored. The app takes the questions from every domain by the exam weights. Start it
   on the dashboard or with the button below the wizard.
 
+![A timed exam question with the timer and the question grid, two questions flagged](images/exam.png)
+
 The answers of every question are checkboxes, because the real exam has items with more than one right answer.
 Tick each answer that you think is right.
 
@@ -313,6 +323,8 @@ banner is **Not known**. Each answer gets a colour, a symbol and a text:
 - your answer, correct;
 - your answer, wrong;
 - a correct answer that you missed.
+
+![A wrong answer with its marks, the explanation and the documentation link](images/feedback.png)
 
 The same marks show in the review of an exam.
 
@@ -497,6 +509,8 @@ The **Stats** page shows your progress:
 - **Single vs multiple answers**: the results for questions with one right answer and with more than one;
 - **Coverage per domain**: how much of each domain you saw.
 
+![The statistics page with the accuracy, the latest answer and the readiness per domain, and the Practise and Set up actions](images/stats.png)
+
 In **Per category**, open a bank to see its categories. In the CCAR-F bank, a category is a task statement of
 the exam guide. In the CCDV-F bank, a category is an objective of the exam guide. A private pack shows as its own
 bank with its own categories.
@@ -611,3 +625,5 @@ The app works on a phone:
 - During a quiz, a bar at the top shows the question number. In an exam it also has a link to the question grid, and
   in a timed exam the time left.
 - The answer buttons stay at the bottom of the screen.
+
+<img src="images/mobile-dark.png" alt="A timed exam question on a phone in the dark theme" width="320">

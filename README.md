@@ -16,6 +16,8 @@ What the app is not:
 - It holds no real exam items.
 - It is not for the internet. Use it on a trusted LAN only.
 
+![A wrong answer with its marks, the explanation and the documentation link](docs/images/feedback.png)
+
 ## The certifications
 
 The exam guides of Anthropic give these facts:
@@ -83,6 +85,8 @@ questions.
 - Private question packs that git does not track.
 - Daily backups of the database and the fixes on a server.
 - A light and a dark theme, and a layout for phones.
+
+<img src="docs/images/mobile-dark.png" alt="A timed exam question on a phone in the dark theme" width="320">
 
 ## Quick start
 
