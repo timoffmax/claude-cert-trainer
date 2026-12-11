@@ -15,7 +15,6 @@ stages:
         title: 'AI Fluency for Builders'
         url: https://academy.claude.com/courses/ai-fluency-for-builders
         access: public
-        minutes: 45
         summary: 'The four habits of delegation, description, discernment and diligence, applied to people who build with AI.'
       - key: core-claude-platform-and-model-foundations
         title: 'Claude Platform and Model Foundations'

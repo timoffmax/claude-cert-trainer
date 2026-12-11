@@ -11,7 +11,8 @@ use Override;
 use SensitiveParameter;
 
 /**
- * Runs the PRAGMAs right after an SQLite connection opens; other drivers pass through unchanged.
+ * Runs the PRAGMAs right after an SQLite connection opens and makes its transactions BEGIN IMMEDIATE; other drivers
+ * pass through unchanged.
  *
  * @phpstan-import-type Params from DriverManager
  */
@@ -30,7 +31,7 @@ final class SqlitePragmaDriver extends AbstractDriverMiddleware
     private const array SQLITE_DRIVERS = ['pdo_sqlite', 'sqlite3'];
 
     /**
-     * Opens the connection and, for SQLite, runs the PRAGMAs on it.
+     * Opens the connection and, for SQLite, runs the PRAGMAs on it and wraps it for immediate transactions.
      *
      * @param Params $params
      *
@@ -45,6 +46,7 @@ final class SqlitePragmaDriver extends AbstractDriverMiddleware
 
         if (true === $isSqlite) {
             $this->applyPragmas($result);
+            $result = new SqliteImmediateConnection($result);
         }
 
         return $result;

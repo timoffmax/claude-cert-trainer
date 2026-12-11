@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace App\Tests\Deploy;
 
 use App\EventListener\SecurityHeadersListener;
+use App\Tests\ProjectPhpTrait;
 use App\Tests\TempDirectoryTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class DeployFilesTest extends TestCase
 {
+    use ProjectPhpTrait;
     use TempDirectoryTrait;
 
     private const string PROJECT = __DIR__ . '/../..';
@@ -73,8 +75,6 @@ final class DeployFilesTest extends TestCase
     private const array FORBIDDEN = ['ProtectProc', 'ProtectKernelTunables', 'ProtectControlGroups', 'LoadCredentialEncrypted'];
 
     private const string FRANKENPHP = self::PROJECT . '/tools/frankenphp';
-
-    private const string PROJECT_PHP = self::PROJECT . '/tools/php';
 
     private const string FIXTURE_TRUSTED_HOSTS = "TRUSTED_HOSTS='^(192\\.0\\.2\\.10|trainer\\.test)$'";
 
@@ -331,7 +331,7 @@ final class DeployFilesTest extends TestCase
 
     public function testTrustedHostsCheckRefusesAnEmptyTrustedHosts(): void
     {
-        $check = $this->runCommand([$this->renderPhp(), self::TRUSTED_HOSTS_CHECK, '', '192.0.2.10']);
+        $check = $this->runCommand([$this->projectPhp(), self::TRUSTED_HOSTS_CHECK, '', '192.0.2.10']);
 
         self::assertSame(2, $check['exit']);
         self::assertStringContainsString("TRUSTED_HOSTS='' is falsy, so the app would answer every host", $check['stderr']);
@@ -350,7 +350,7 @@ final class DeployFilesTest extends TestCase
     #[DataProvider('patternsTrustingAnyHost')]
     public function testTrustedHostsCheckRefusesAPatternThatTrustsAnyHost(string $pattern): void
     {
-        $check = $this->runCommand([$this->renderPhp(), self::TRUSTED_HOSTS_CHECK, $pattern, '192.0.2.10']);
+        $check = $this->runCommand([$this->projectPhp(), self::TRUSTED_HOSTS_CHECK, $pattern, '192.0.2.10']);
 
         self::assertSame(2, $check['exit']);
         self::assertStringContainsString('matches untrusted.invalid, a reserved name no client uses, so it trusts names nobody listed', $check['stderr']);
@@ -358,7 +358,7 @@ final class DeployFilesTest extends TestCase
 
     public function testTrustedHostsCheckRefusesAPatternWhoseCanaryCheckFails(): void
     {
-        $check = $this->runCommand([$this->renderPhp(), self::TRUSTED_HOSTS_CHECK, '^$|(?:(?:[a-z.]*)*)*!', '192.0.2.10']);
+        $check = $this->runCommand([$this->projectPhp(), self::TRUSTED_HOSTS_CHECK, '^$|(?:(?:[a-z.]*)*)*!', '192.0.2.10']);
 
         self::assertSame(2, $check['exit']);
         self::assertStringContainsString('could not be checked against untrusted.invalid', $check['stderr']);
@@ -366,12 +366,12 @@ final class DeployFilesTest extends TestCase
 
     public function testTrustedHostsCheckTellsAnInvalidPatternFromOneThatFailsToRun(): void
     {
-        $invalid = $this->runCommand([$this->renderPhp(), self::TRUSTED_HOSTS_CHECK, '(', '192.0.2.10']);
-        $failing = $this->runCommand([$this->renderPhp(), self::TRUSTED_HOSTS_CHECK, '(?R)', '192.0.2.10']);
-        $failingWithoutJit = $this->runCommand([$this->renderPhp(), '-d', 'pcre.jit=0', self::TRUSTED_HOSTS_CHECK, '(?R)', '192.0.2.10']);
+        $invalid = $this->runCommand([$this->projectPhp(), self::TRUSTED_HOSTS_CHECK, '(', '192.0.2.10']);
+        $failing = $this->runCommand([$this->projectPhp(), self::TRUSTED_HOSTS_CHECK, '(?R)', '192.0.2.10']);
+        $failingWithoutJit = $this->runCommand([$this->projectPhp(), '-d', 'pcre.jit=0', self::TRUSTED_HOSTS_CHECK, '(?R)', '192.0.2.10']);
 
-        $unknownModifier = $this->runCommand([$this->renderPhp(), self::TRUSTED_HOSTS_CHECK, 'a}', '192.0.2.10']);
-        $noEndingDelimiter = $this->runCommand([$this->renderPhp(), self::TRUSTED_HOSTS_CHECK, 'a{', '192.0.2.10']);
+        $unknownModifier = $this->runCommand([$this->projectPhp(), self::TRUSTED_HOSTS_CHECK, 'a}', '192.0.2.10']);
+        $noEndingDelimiter = $this->runCommand([$this->projectPhp(), self::TRUSTED_HOSTS_CHECK, 'a{', '192.0.2.10']);
 
         foreach ([$invalid, $unknownModifier, $noEndingDelimiter] as $run) {
             self::assertSame(2, $run['exit']);
@@ -387,7 +387,7 @@ final class DeployFilesTest extends TestCase
 
     public function testTrustedHostsCheckAcceptsAnAnchoredPatternWithAnOptionalGroup(): void
     {
-        $check = $this->runCommand([$this->renderPhp(), self::TRUSTED_HOSTS_CHECK, '^(trainer\\.test)?$', 'trainer.test']);
+        $check = $this->runCommand([$this->projectPhp(), self::TRUSTED_HOSTS_CHECK, '^(trainer\\.test)?$', 'trainer.test']);
 
         self::assertSame(0, $check['exit']);
     }
@@ -657,19 +657,7 @@ final class DeployFilesTest extends TestCase
      */
     private function runRender(array $arguments): array
     {
-        return $this->runCommand(['/usr/bin/env', 'bash', self::RENDER, ...$arguments], ['PHP' => $this->renderPhp()]);
-    }
-
-    /** The PHP of this test run for render-site: PHP_BINARY, or tools/php under FrankenPHP (its php-cli mode). */
-    private function renderPhp(): string
-    {
-        $result = PHP_BINARY;
-
-        if (basename(self::FRANKENPHP) === basename(PHP_BINARY)) {
-            $result = self::PROJECT_PHP;
-        }
-
-        return $result;
+        return $this->runCommand(['/usr/bin/env', 'bash', self::RENDER, ...$arguments], ['PHP' => $this->projectPhp()]);
     }
 
     /**

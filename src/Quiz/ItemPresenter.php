@@ -117,8 +117,7 @@ final readonly class ItemPresenter
     private function shownAnswers(AttemptItem $item, bool $revealsAnswers): array
     {
         $result = [];
-        $question = $item->getQuestion();
-        $answers = $question->getAnswers();
+        $answers = $item->getAnswers();
         $answersByKey = array_column($answers, null, 'key');
         $selectedKeys = $item->getSelectedKeys() ?? [];
         $correctKeys = $item->getCorrectKeysAtGrading() ?? [];

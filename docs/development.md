@@ -73,6 +73,14 @@ a part. It stops with an error when the next tag would pass that limit.
 | `app:db:backup [--pre-start]` | Copy the database (`VACUUM INTO`), check the copy, export the fixes (not with `--pre-start`). |
 | `app:checks:validate` | Validate the answer check files. Exit code 1 on a problem. No check file ships, so it reports "No answer check files." See [Doc links and answer checks](answer-checks.md). |
 
+## The SQLite connection
+
+`App\Doctrine\SqlitePragmaMiddleware` sets the PRAGMAs on each new connection: `busy_timeout` 5000, WAL,
+foreign keys and `synchronous = NORMAL`. It also makes each transaction start with `BEGIN IMMEDIATE`. A second
+writer then waits up to the busy timeout for the lock and does not fail with "database is locked". When `BEGIN
+IMMEDIATE` fails after the busy timeout, the DBAL connection counts an open transaction until it closes. The app
+opens one connection per request, and a console command stops on the error.
+
 ## Certifications in the code
 
 - `App\Enum\Certification` holds each certification: its code, its names, the exam length, the minutes, the pass
@@ -97,6 +105,11 @@ The migration `Version20261211100000` adds the `certification` column to `app_us
 > **Warning:** the `down` step of this migration deletes data. It deletes the attempts, questions, fixes, answer
 > checks and import records of CCDV-F, and all roadmap marks. The older code cannot read them. It also deletes the
 > import record of the private packs, so that the next import reads these packs again.
+
+The migration `Version20261211120000` adds `attempt_item.asked_answers`: the answers that the item showed, with
+their correct marks. It fills the column for each stored item whose question still holds exactly the keys of the
+item, in the answer order of the item. The other items keep NULL and the older grading. The `down` step drops the
+column.
 
 ### Add a certification
 

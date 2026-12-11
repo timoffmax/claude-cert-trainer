@@ -28,7 +28,7 @@ COVERAGE_MIN ?= 98
 # PHPStan's workers need more than the default 128M of a stock php.ini (CI runners).
 PHPSTAN_MEMORY ?= 1G
 SHELLCHECK ?= shellcheck
-SHELL_SCRIPTS := bin/deploy deploy/install.sh deploy/render-site deploy/ensure-running \
+SHELL_SCRIPTS := bin/deploy deploy/install.sh deploy/render-site deploy/ensure-running deploy/copy-private-banks \
 	tools/php tools/composer tools/fetch-composer tools/fetch-frankenphp tools/fetch-tailwind tools/sha256 \
 	tools/blocking-deletions tools/next-version
 

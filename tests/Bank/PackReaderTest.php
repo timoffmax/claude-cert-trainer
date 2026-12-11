@@ -92,7 +92,7 @@ final class PackReaderTest extends KernelTestCase
         self::assertNull($contents);
     }
 
-    public function testEmptyPrivateFolderReadsAsNoPack(): void
+    public function testPrivateFolderWithoutAPackReadsAsAnEmptyPack(): void
     {
         self::bootKernel();
         $private = $this->createTempDirectory('private');
@@ -104,7 +104,10 @@ final class PackReaderTest extends KernelTestCase
             $this->removeTempDirectory($private);
         }
 
-        self::assertNull($contents);
+        self::assertNotNull($contents);
+        self::assertSame([], $contents->questions);
+        self::assertSame([], $contents->skippedFolders);
+        self::assertSame('none', $contents->version);
     }
 
     public function testPrivateFolderJoinsItsPacksWithPrefixedIdsInBothFormats(): void
@@ -275,6 +278,8 @@ final class PackReaderTest extends KernelTestCase
         yield 'separator in the folder name' => ['z:b', ['c'], 'The folder name "z:b" holds ":"'];
         yield 'pattern character in the folder name' => ['z[1]', ['c'], 'holds a file pattern or escape character'];
         yield 'backslash in the folder name' => ['z\\b', ['c'], 'holds a file pattern or escape character'];
+        yield 'key longer than a stable key' => ['z', [str_repeat('x', 71)], 'gives the key "private:z:xxx'];
+        yield 'folder name too long for a stable key' => [str_repeat('z', 71), ['c'], 'characters, more than the 80 that a stable key may hold.'];
     }
 
     /**

@@ -6,7 +6,7 @@ claude-cert-trainer is a self-hosted web app that prepares you for two Anthropic
 - "Claude Certified Developer - Foundations" (exam code CCDV-F).
 
 You select one certification in the header. Every page then shows only that certification. Each user account keeps
-its own progress. The app runs on your own computer or on a small Linux server (for example a NAS) in your LAN.
+its own progress. The app runs on your own computer or on a small Linux server in your LAN.
 
 What the app is not:
 

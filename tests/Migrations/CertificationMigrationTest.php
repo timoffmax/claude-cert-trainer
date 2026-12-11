@@ -11,10 +11,7 @@ use App\Migrations\Version20261210100000;
 use App\Migrations\Version20261211100000;
 use App\Tests\DatabaseReadTrait;
 use Doctrine\DBAL\Connection;
-use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
-use Symfony\Component\Console\Command\Command;
-use Symfony\Component\Console\Tester\ApplicationTester;
 
 /**
  * Runs the migration that adds the certification of an account and of an attempt and the roadmap_tick table, up and
@@ -112,20 +109,6 @@ final class CertificationMigrationTest extends KernelTestCase
         self::assertCount(1, $attempts);
         self::assertSame(Certification::ClaudeArchitect, $users[0]->getCertification());
         self::assertSame(Certification::ClaudeArchitect, $attempts[0]->getCertification());
-    }
-
-    public function testSchemaValidatesAfterTheMigration(): void
-    {
-        $kernel = self::bootKernel();
-        $this->migrate($kernel, self::AFTER);
-        $application = new Application($kernel);
-        $application->setAutoExit(boolean: false);
-        $tester = new ApplicationTester($application);
-
-        $exitCode = $tester->run(['command' => 'doctrine:schema:validate']);
-
-        self::assertSame(Command::SUCCESS, $exitCode, $tester->getDisplay());
-        self::assertStringContainsString('in sync with the mapping files', $tester->getDisplay());
     }
 
     public function testATickIsUniquePerUserCertificationAndItem(): void

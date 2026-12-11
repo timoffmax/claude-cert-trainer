@@ -569,6 +569,12 @@ the selected certification. There are two cases:
   [Stable keys](question-banks.md#stable-keys)). The app never asks a retired question. The fix does not move to
   the new question by itself. An admin finds the new question and saves the fix there again.
 
+When the bank changes the answers that a quiz showed you, that quiz keeps the answers that you saw. Your review shows
+the old texts. An open quiz grades your answer on the answers that you saw. When you saw all current correct
+answers, the current correct marks apply. In all other cases, the marks at the time of your quiz apply. While the
+question has a fix, that answer does not count in the statistics. When an admin removes the fix, the answer counts
+again. See [Stable keys](question-banks.md#stable-keys).
+
 Only an admin saves a fix. Other users see the fix without the form. See [Roles](accounts.md#roles).
 
 ### Make a fix from the answer check

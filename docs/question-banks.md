@@ -58,6 +58,13 @@ Each question has a stable key. The attempts, the fixes and the answer checks fi
 Never change the id of a published question. A new id makes a new question, and the import retires the old one. The
 app never asks a retired question.
 
+An answer key is a hash of the answer text, so a reworded answer gets a new key. Each attempt item keeps a copy of
+the answers that it showed. When an import removes or rewords an answer of the item, or makes an answer correct that
+the item did not show, the item uses its copy. Its page shows the old texts. The grading uses one version of the
+correct marks. When the item showed all current correct answers, the current marks grade it. In all other cases, the
+stored marks of its copy grade it. While the question has a fix, such an item does not count in the statistics (see
+[Fixes](user-guide.md#fixes)).
+
 ### Domains
 
 The file name gives the exam domain of each question in the file (`src/Bank/SourceTopicMap.php`). The domain gives
@@ -145,7 +152,9 @@ hold files of both certifications. The users see a question only while its certi
 In both formats, write a question text (the `stem`) without a blank line. The pages show all text after the first
 blank line of a private question as a code block.
 
-The import keys the questions `private:<name>:<id>`. Without a `banks-private/` folder, it reads no private pack.
+The import keys the questions `private:<name>:<id>`. Without a `banks-private/` folder, it reads no private pack
+and changes no private question. A `banks-private/` folder with no pack folder in it is an empty private pack: the
+import retires all stored private questions.
 
 The import skips a pack folder that it cannot read, and names it in its output with the reason. The stored questions
 of that folder stay as they are. A pack folder cannot be read when it has one of these problems:
@@ -155,11 +164,16 @@ of that folder stay as they are. A pack folder cannot be read when it has one of
 - a broken or unreadable file, or a SOURCE or data file over 2 MB;
 - a text that is not valid UTF-8;
 - a `:`, `\` or file pattern character in its name;
-- an id with `:` or `#`, or an id that is there twice.
+- an id with `:` or `#`, or an id that is there twice;
+- an id that gives a key `private:<name>:<id>` of more than 80 characters.
 
 `bin/deploy` copies `banks-private/` from the working copy into the build, so the server gets it.
 
 > **Warning:** a pack that you remove locally is deleted on the server at the next deploy. The dry run lists it.
+
+When you remove the last pack, keep the empty `banks-private/` folder. `bin/deploy` then copies the empty folder,
+and the import on the server retires the private questions. Without the folder, the server gets no `banks-private/`,
+and its private questions stay live.
 
 Two names are reserved. Both stay git-ignored with the packs:
 

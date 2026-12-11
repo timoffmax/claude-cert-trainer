@@ -9,7 +9,8 @@ use Doctrine\DBAL\Driver;
 use Doctrine\DBAL\Driver\Middleware;
 
 /**
- * Wraps the DBAL driver of every connection, so that each new SQLite connection gets the app's PRAGMAs.
+ * Wraps the DBAL driver of every connection, so that each new SQLite connection gets the app's PRAGMAs and
+ * immediate transactions.
  */
 #[AsMiddleware]
 final class SqlitePragmaMiddleware implements Middleware

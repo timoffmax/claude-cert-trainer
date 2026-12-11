@@ -10,7 +10,7 @@ use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 
 /**
- * Stores one question of an attempt: the shown answer order, the owner's choice and how it was graded.
+ * Stores one question of an attempt: the shown answer order and answers, the owner's choice and how it was graded.
  */
 #[ORM\Entity(repositoryClass: AttemptItemRepository::class)]
 #[ORM\Table(name: 'attempt_item')]
@@ -58,8 +58,12 @@ class AttemptItem
     #[ORM\Column(type: Types::JSON, nullable: true)]
     private ?array $correctKeysAtGrading = null;
 
+    /** @var list<array{key: string, label: string, text: string, correct: bool}>|null null: stored before the column */
+    #[ORM\Column(type: Types::JSON, nullable: true)]
+    private ?array $askedAnswers;
+
     /**
-     * Creates the item and adds it to its attempt.
+     * Creates the item with a copy of the asked answers and adds it to its attempt.
      *
      * @param Attempt $attempt
      * @param int $position
@@ -72,7 +76,68 @@ class AttemptItem
         $this->position = $position;
         $this->question = $question;
         $this->answerOrder = $answerOrder;
+        $this->askedAnswers = $this->answersInOrder($question, $answerOrder);
         $attempt->addItem($this);
+    }
+
+    /**
+     * Returns the answers the item shows: its stored answers once the answers changed, else the question's.
+     *
+     * @return list<array{key: string, label: string, text: string, correct: bool}>
+     */
+    public function getAnswers(): array
+    {
+        $result = $this->question->getAnswers();
+        $hasChangedAnswers = $this->hasChangedAnswers();
+
+        if ($hasChangedAnswers) {
+            $result = $this->askedAnswers ?? [];
+        }
+
+        return $result;
+    }
+
+    /**
+     * Tells whether an import removed an answer the item showed or made an answer it did not show correct; the item
+     * then shows and grades its stored answers.
+     *
+     * @return bool
+     */
+    public function hasChangedAnswers(): bool
+    {
+        $result = false;
+
+        if (null !== $this->askedAnswers) {
+            $answers = $this->question->getAnswers();
+            $currentKeys = array_column($answers, 'key');
+            $correctKeys = $this->question->getCorrectKeys();
+            $removedKeys = array_diff($this->answerOrder, $currentKeys);
+            $unshownCorrectKeys = array_diff($correctKeys, $this->answerOrder);
+            $result = (([] !== $removedKeys) || ([] !== $unshownCorrectKeys));
+        }
+
+        return $result;
+    }
+
+    /**
+     * Returns the correct keys of one answer version: the question's current ones when the item showed them all, else
+     * the stored ones of the asked answers, so that a grading never mixes two versions.
+     *
+     * @return list<string>
+     */
+    public function getAskedCorrectKeys(): array
+    {
+        $result = $this->question->getCorrectKeys();
+        $askedAnswers = $this->askedAnswers ?? [];
+        $askedKeys = array_column($askedAnswers, 'key');
+        $unshownCorrectKeys = array_diff($result, $askedKeys);
+        $usesStoredKeys = (([] === $result) || ([] !== $unshownCorrectKeys));
+
+        if ($usesStoredKeys) {
+            $result = $this->storedCorrectKeys($askedAnswers);
+        }
+
+        return $result;
     }
 
     /**
@@ -232,5 +297,56 @@ class AttemptItem
     public function getCorrectKeysAtGrading(): ?array
     {
         return $this->correctKeysAtGrading;
+    }
+
+    /**
+     * @return list<array{key: string, label: string, text: string, correct: bool}>|null
+     */
+    public function getAskedAnswers(): ?array
+    {
+        return $this->askedAnswers;
+    }
+
+    /**
+     * Returns the question's answers of the given keys, in that order.
+     *
+     * @param Question $question
+     * @param list<string> $answerOrder
+     *
+     * @return list<array{key: string, label: string, text: string, correct: bool}>
+     */
+    private function answersInOrder(Question $question, array $answerOrder): array
+    {
+        $result = [];
+        $answers = $question->getAnswers();
+        $answersByKey = array_column($answers, null, 'key');
+
+        foreach ($answerOrder as $key) {
+            if (array_key_exists($key, $answersByKey)) {
+                $result[] = $answersByKey[$key];
+            }
+        }
+
+        return $result;
+    }
+
+    /**
+     * Returns the keys of the given answers whose stored mark is correct.
+     *
+     * @param list<array{key: string, label: string, text: string, correct: bool}> $answers
+     *
+     * @return list<string>
+     */
+    private function storedCorrectKeys(array $answers): array
+    {
+        $result = [];
+
+        foreach ($answers as $answer) {
+            if (true === $answer['correct']) {
+                $result[] = $answer['key'];
+            }
+        }
+
+        return $result;
     }
 }

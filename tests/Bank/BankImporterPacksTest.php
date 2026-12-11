@@ -303,6 +303,29 @@ final class BankImporterPacksTest extends KernelTestCase
         self::assertSame(2, $live);
     }
 
+    public function testPrivateFolderWithoutAPackRetiresTheStoredPrivateQuestions(): void
+    {
+        $this->import();
+        $this->removeTempDirectory("{$this->private}/mine");
+
+        $reports = $this->import();
+
+        self::assertSame(2, $reports[Pack::Private->value]->retiredCount);
+        self::assertSame([], $this->stableKeys(Bank::Private));
+        self::assertSame(['claude-architect:ROUT-01', 'claude-architect:ROUT-03'], $this->stableKeys(Bank::ClaudeArchitect));
+    }
+
+    public function testPrivateKeyOfTheStableKeyLengthImports(): void
+    {
+        $id = str_repeat('x', Question::STABLE_KEY_LENGTH - strlen('private:long:'));
+        $this->writePrivateChoices('long', [$id]);
+
+        $reports = $this->import();
+
+        self::assertSame([], $reports[Pack::Private->value]->skippedFolders);
+        self::assertContains("private:long:{$id}", $this->stableKeys(Bank::Private));
+    }
+
     public function testDryRunCountsTheLeftOutQuestionsToo(): void
     {
         $this->copyPublicTextIntoPrivate();

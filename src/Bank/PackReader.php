@@ -10,6 +10,7 @@ use App\Check\CheckFileReader;
 use App\Check\CheckSet;
 use App\DocLink\DocLinkMap;
 use App\DocLink\DocLinkMapFile;
+use App\Entity\Question;
 use App\Enum\Bank;
 use App\Enum\BankFormat;
 use App\Enum\Pack;
@@ -59,6 +60,9 @@ final readonly class PackReader
     /** The answer checks of a skipped private folder: none (its files are hashed one by one). */
     private const string NO_CHECKS_MARK = 'none';
 
+    /** The version of a private folder that holds no pack folder. */
+    private const string NO_PACK_VERSION = 'none';
+
     /**
      * Takes the bank readers, the mapper whose rules feed the input hash, the row builder and normaliser that check a
      * private folder, and the readers of the doc link map and the answer checks.
@@ -84,7 +88,7 @@ final readonly class PackReader
 
     /**
      * Reads the pack from its folder with the given doc link map, else the map files; null for the private pack when
-     * the private folder holds no pack.
+     * the private folder is missing or cannot be listed.
      *
      * @param Pack $pack
      * @param BankFolders $folders
@@ -125,8 +129,8 @@ final readonly class PackReader
     }
 
     /**
-     * Reads every sub-folder of the private folder into one pack, ids prefixed with the sub-folder name; a folder that
-     * cannot be read is skipped and named, never fatal.
+     * Reads every sub-folder of the private folder into one pack, ids prefixed with the sub-folder name; a folder with
+     * no sub-folder is an empty pack (its stored questions retire), and an unreadable sub-folder is skipped and named.
      *
      * @param string $directory
      * @param DocLinkMap $docLinks
@@ -136,6 +140,7 @@ final readonly class PackReader
     private function readPrivate(string $directory, DocLinkMap $docLinks): ?PackContents
     {
         $result = null;
+        $isListable = $this->isListable($directory);
         $read = new ReaderResult([], outOfScopeCount: 0, invalidCount: 0);
         $checks = new CheckSet([], [], self::NO_CHECKS_MARK);
         $versions = [];
@@ -156,10 +161,11 @@ final readonly class PackReader
             }
         }
 
-        if ([] !== $folders) {
+        if ($isListable) {
             $reader = $this->privateReaderFingerprint();
             $filesHash = $this->filesHash($reader, $directory, $files, $docLinks, $checks);
-            $version = implode(self::VERSION_SEPARATOR, $versions);
+            $joinedVersions = implode(self::VERSION_SEPARATOR, $versions);
+            $version = ([] === $versions) ? self::NO_PACK_VERSION : $joinedVersions;
             $result = new PackContents(
                 Pack::Private,
                 $version,
@@ -178,6 +184,18 @@ final readonly class PackReader
     }
 
     /**
+     * Tells whether the folder is there and can be listed.
+     *
+     * @param string $directory
+     *
+     * @return bool
+     */
+    private function isListable(string $directory): bool
+    {
+        return (is_dir($directory) && is_readable($directory));
+    }
+
+    /**
      * Returns the entries of a folder that pass the check (a folder or a file test), in name order, without a glob
      * pattern (a folder name may hold pattern characters); none when missing or not readable.
      *
@@ -189,7 +207,7 @@ final readonly class PackReader
     private function entries(string $directory, callable $isWanted): array
     {
         $result = [];
-        $isListable = (is_dir($directory) && is_readable($directory));
+        $isListable = $this->isListable($directory);
         $names = $isListable ? scandir($directory) : false;
         $entryNames = (false === $names) ? [] : $names;
         sort($entryNames, SORT_STRING);
@@ -454,8 +472,8 @@ final readonly class PackReader
     }
 
     /**
-     * Fails when an id holds a key separator or the repeat mark, or is there twice: either could give two questions
-     * the same stable key.
+     * Fails when an id holds a key separator or the repeat mark, or is there twice (either could give two questions the
+     * same stable key), or gives a key longer than a stable key may be (a fix or an answer check could not find it).
      *
      * @param ReaderResult $read
      * @param string $idPrefix
@@ -468,13 +486,21 @@ final readonly class PackReader
         $prefixLength = strlen($idPrefix);
         $separator = self::ID_SEPARATOR;
         $repeatMark = QuestionBuilder::REPEAT_MARK;
+        $keyPrefix = $this->questionBuilder->keyPrefix(Bank::Private, $idPrefix);
+        $keyLimit = Question::STABLE_KEY_LENGTH;
 
         foreach ($read->questions as $question) {
             $id = substr($question->sourceId, $prefixLength);
             $hasMark = (str_contains($id, $separator) || str_contains($id, $repeatMark));
+            $key = "{$keyPrefix}{$id}";
+            $keyLength = strlen($key);
 
             if ($hasMark) {
                 throw new UnexpectedValueException("The id \"{$id}\" holds \"{$separator}\" or \"{$repeatMark}\", which a private pack id may not hold.");
+            }
+
+            if ($keyLimit < $keyLength) {
+                throw new UnexpectedValueException("The id \"{$id}\" gives the key \"{$key}\" of {$keyLength} characters, more than the {$keyLimit} that a stable key may hold.");
             }
 
             if (isset($seen[$id])) {

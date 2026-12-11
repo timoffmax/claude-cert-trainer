@@ -31,6 +31,16 @@ enum Certification: string
     }
 
     /**
+     * Returns the full name of the exam.
+     *
+     * @return string
+     */
+    public function examName(): string
+    {
+        return "Claude Certified {$this->label()}";
+    }
+
+    /**
      * Returns the short name the pages show.
      *
      * @return string
@@ -41,16 +51,6 @@ enum Certification: string
             self::ClaudeArchitect => 'Architect - Foundations',
             self::ClaudeDeveloper => 'Developer - Foundations',
         };
-    }
-
-    /**
-     * Returns the full name of the exam.
-     *
-     * @return string
-     */
-    public function examName(): string
-    {
-        return "Claude Certified {$this->label()}";
     }
 
     /**

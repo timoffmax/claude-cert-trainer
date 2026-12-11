@@ -11,6 +11,7 @@ use App\Enum\FixStatus;
 /**
  * Grades an answer all or nothing on the exact key set; the owner's fix can override the keys or stop the scoring.
  * A stale fix (the question changed upstream) is not applied: the bank keys grade, and the item is not scored.
+ * An item whose answer keys an import changed grades on the answers it was asked with (AttemptItem::hasChangedAnswers).
  */
 final readonly class Scorer
 {
@@ -29,18 +30,26 @@ final readonly class Scorer
         $usableFix = $this->usableFix($fix);
         $correctKeys = $this->correctKeys($question, $usableFix);
         $isScoredQuestion = $this->isScoredQuestion($fix);
-        $result = new Grade(isCorrect: null, wasScored: false, correctKeys: $correctKeys);
 
-        if (null !== $selectedKeys) {
-            $isCorrect = $this->isExactMatch($selectedKeys, $correctKeys);
-            $result = new Grade($isCorrect, $isScoredQuestion, $correctKeys);
-        }
+        return $this->gradeKeys($correctKeys, $isScoredQuestion, $selectedKeys, $countsUnanswered);
+    }
 
-        if ((null === $selectedKeys) && $countsUnanswered) {
-            $result = new Grade(isCorrect: false, wasScored: $isScoredQuestion, correctKeys: $correctKeys);
-        }
+    /**
+     * Grades on the correct keys of the asked answers; a fix of the changed question does not apply, so any fix stops
+     * the scoring until the owner removes it.
+     *
+     * @param list<string> $askedCorrectKeys
+     * @param QuestionFix|null $fix
+     * @param list<string>|null $selectedKeys
+     * @param bool $countsUnanswered
+     *
+     * @return Grade
+     */
+    public function gradeAskedAnswers(array $askedCorrectKeys, ?QuestionFix $fix, ?array $selectedKeys, bool $countsUnanswered): Grade
+    {
+        $isScoredQuestion = (null === $fix);
 
-        return $result;
+        return $this->gradeKeys($askedCorrectKeys, $isScoredQuestion, $selectedKeys, $countsUnanswered);
     }
 
     /**
@@ -95,6 +104,32 @@ final readonly class Scorer
             true => $fix->getCorrectKeys(),
             false => $question->getCorrectKeys(),
         };
+    }
+
+    /**
+     * Grades the selected keys against the correct keys; null means unanswered.
+     *
+     * @param list<string> $correctKeys
+     * @param bool $isScoredQuestion
+     * @param list<string>|null $selectedKeys
+     * @param bool $countsUnanswered
+     *
+     * @return Grade
+     */
+    private function gradeKeys(array $correctKeys, bool $isScoredQuestion, ?array $selectedKeys, bool $countsUnanswered): Grade
+    {
+        $result = new Grade(isCorrect: null, wasScored: false, correctKeys: $correctKeys);
+
+        if (null !== $selectedKeys) {
+            $isCorrect = $this->isExactMatch($selectedKeys, $correctKeys);
+            $result = new Grade($isCorrect, $isScoredQuestion, $correctKeys);
+        }
+
+        if ((null === $selectedKeys) && $countsUnanswered) {
+            $result = new Grade(isCorrect: false, wasScored: $isScoredQuestion, correctKeys: $correctKeys);
+        }
+
+        return $result;
     }
 
     /**
