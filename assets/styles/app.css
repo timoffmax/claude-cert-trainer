@@ -332,7 +332,7 @@
     }
 
     .nav-link {
-        @apply flex min-h-11 items-center rounded-lg px-3 font-medium text-text no-underline hover:bg-subtle;
+        @apply flex min-h-11 items-center rounded-lg px-3 font-medium whitespace-nowrap text-text no-underline hover:bg-subtle xl:px-2.5;
     }
 
     .nav-link[aria-current] {
@@ -875,7 +875,8 @@
         @apply mr-1.5 inline-block -rotate-90 text-xs transition-transform;
     }
 
-    .bank-details[open] .bank-caret {
+    .bank-details[open] .bank-caret,
+    .objective-details[open] .bank-caret {
         @apply rotate-0;
     }
 

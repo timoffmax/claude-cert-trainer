@@ -38,6 +38,7 @@ final class CertificationController extends AbstractController
         ReviewController::ROUTE_REVIEW,
         StatsController::ROUTE_WEAK,
         RoadmapController::ROUTE_ROADMAP,
+        ObjectiveController::ROUTE_OBJECTIVES,
     ];
 
     /**

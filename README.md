@@ -71,13 +71,16 @@ questions.
   bank covers all 24 objectives of its exam guide.
 - Training and exam runs over the bank of the selected certification.
 - A pick by the exam weights: a run over all domains takes each domain in the proportion of the real exam.
-- A timed exam with the length and the time of the selected certification, with flags and a question grid.
+- A timed exam with the length and the time of the selected certification, with flags and a question grid. An exam
+  run does not name the domain of a question.
 - A roadmap per certification: the official courses, the exam guide, the practice in the app and the registration,
   with your own "done" marks. The app only links to the pages of Anthropic.
 - Clear feedback: each answer shows if you picked it and if it is correct.
 - An explanation for each question, with a link to the Anthropic or MCP documentation.
 - A debrief after each quiz: the score per domain, a filter for the mistakes, and a retry of the mistakes.
 - A list of your weak questions, and a drill over them.
+- A study page per task statement or objective: your coverage and accuracy, the documentation pages its questions
+  cite, and a one-click practice of its questions.
 - A spaced review: the questions you answered come back at growing intervals, from 1 to 35 days.
 - Statistics per domain, per category (task statement or objective) and per week, and a readiness state per domain.
 - Fixes of bad bank answers, shared by all accounts, with a JSON export and import.

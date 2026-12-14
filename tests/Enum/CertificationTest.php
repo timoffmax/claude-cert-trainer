@@ -36,6 +36,7 @@ final class CertificationTest extends TestCase
         self::assertSame([720, 1000, 72], [$certification->passScore(), $certification->scoreScale(), $certification->passMarkPercent()]);
         self::assertSame(Pack::ClaudeArchitect, $certification->pack());
         self::assertSame('ccar-f.yml', $certification->roadmapFile());
+        self::assertSame('task statement', $certification->categoryNoun());
         self::assertCount(5, $certification->topics());
     }
 
@@ -51,6 +52,7 @@ final class CertificationTest extends TestCase
         self::assertSame(Pack::ClaudeDeveloper, $certification->pack());
         self::assertSame(Bank::ClaudeDeveloper, $certification->pack()->bank());
         self::assertSame('ccdv-f.yml', $certification->roadmapFile());
+        self::assertSame('objective', $certification->categoryNoun());
         self::assertCount(8, $certification->topics());
     }
 

@@ -84,7 +84,8 @@ opens one connection per request, and a console command stops on the error.
 ## Certifications in the code
 
 - `App\Enum\Certification` holds each certification: its code, its names, the exam length, the minutes, the pass
-  mark, the estimated pass line, its public pack and its roadmap file.
+  mark, the estimated pass line, its public pack, its roadmap file and the exam guide's word for a bank category
+  (`categoryNoun()`: "task statement" or "objective").
 - `App\Enum\ExamTopic` holds the domains of all certifications with their weights. `ExamTopic::of()` gives the
   domains of one certification.
 - The user selects a certification in the header (`POST /certification`). `User` stores it. A new account has

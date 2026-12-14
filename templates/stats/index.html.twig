@@ -208,5 +208,5 @@
         </section>
     </div>
 
-    <p class="link-line mt-6"><a class="btn btn-secondary w-full sm:w-auto" href="{{ path('app_weak') }}">Weak questions and drill</a></p>
+    <p class="link-line mt-6 flex flex-wrap gap-3"><a class="btn btn-secondary w-full sm:w-auto" href="{{ path('app_weak') }}">Weak questions and drill</a> <a class="study-link btn btn-secondary w-full sm:w-auto" href="{{ path('app_objectives') }}">Study by {{ certification.categoryNoun }}</a></p>
 {% endblock %}

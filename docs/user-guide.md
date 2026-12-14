@@ -58,14 +58,15 @@ The header shows the code of the selected certification, for example **CCAR-F**.
 2. Select a certification.
 
 The app stores the choice in your account. The dashboard, the **New quiz** page, the attempt list, the question
-list, the statistics, the review, the weak list and the roadmap show again for the new certification. From each
+list, the statistics, the review, the weak list, the roadmap and the study page show again for the new
+certification. From each
 other page, for example an attempt, a question or an open quiz, the app goes to the dashboard. The **New quiz**
 page has the same buttons under **Switch the certification**.
 
 After a switch:
 
-- The dashboard, the wizard, the question list, the statistics, the weak list, the review, the attempt list and
-  the roadmap show only the selected certification. Nothing is deleted: switch back to see the other data.
+- The dashboard, the wizard, the question list, the statistics, the weak list, the review, the attempt list, the
+  roadmap and the study page show only the selected certification. Nothing is deleted: switch back to see the other data.
 - Each new quiz asks only questions of the selected certification.
 - An open quiz stays open and keeps its own certification, time limit and pass line. The dashboard card names its
   certification. A new quiz closes it, as each new quiz does.
@@ -81,6 +82,8 @@ The header has these links:
 - **Dashboard**: your open quiz, if there is one, your progress, one recommended next step and the buttons to start
   a new quiz. See "The dashboard".
 - **Roadmap**: the study path to the exam of the selected certification. See "The roadmap".
+- **Study**: each task statement (CCAR-F) or objective (CCDV-F) with your coverage, your accuracy, its documentation
+  links and a practice. See "Study by task statement or objective".
 - **New quiz**: the quiz wizard.
 - **Attempts**: all your quizzes of the selected certification, newest first, also the open and abandoned ones. A closed quiz opens its review
   with the debrief. An open quiz has **Continue**, or **Save result** when its time ended. The **Domains** column shows
@@ -133,6 +136,30 @@ finished a course: the mark is your own note.
 The stage **Practise in this app** shows each domain with its weight, its readiness and its coverage. **Practise**
 starts a training quiz of 10 questions of the domain. **Set up** opens the wizard with the domain ticked. See
 "Readiness per domain" and "Practise a domain".
+
+## Study by task statement or objective
+
+The **Study** page lists the task statements of CCAR-F, or the objectives of CCDV-F, by domain in the order of the
+exam guide. They are the categories of the question banks. Each row shows:
+
+- the name, for example "2.3 Batch processing";
+- the coverage: how many of its questions have at least one scored answer of a closed quiz ("3/10 seen"). As in
+  the coverage of the **Stats** page, only the questions that can count are in it: a question with a disputed or a
+  stale fix is left out;
+- your accuracy: your scored answers of the category, and a bar with the pass line;
+- **Practise**: a training quiz of up to 10 questions of the category in that domain, from every bank. The questions
+  that you did not answer yet come first. The doubted questions stay in, as in a new training setup.
+
+Open a row to see the documentation pages that its questions cite, the most cited page first, with the number of
+questions for each. A link that an admin fix sets replaces the link of the bank, as on the feedback page. Read the
+pages, then select **Practise** to check yourself. Most links lead to the Anthropic or the MCP documentation; a
+private pack or a fix can cite another page. The links open in a new tab. The app fetches nothing.
+
+A practice is a training quiz over the domain of the row: the **Attempts** page and the review show that domain,
+not the name of the task statement or objective. **Practise** closes an open quiz, as each new quiz does. The page
+warns you when a quiz is open. A name without a question starts nothing and shows a message.
+
+The **Stats** page links to this page at its end.
 
 ## The dashboard
 
@@ -289,6 +316,10 @@ answers.
 
 The answers of every question are checkboxes, because the real exam has items with more than one right answer.
 Tick each answer that you think is right.
+
+The line above a question names the mode and, in training, a drill and a review, the domain of the question. An exam
+and a timed exam name only the mode, so that the domain gives no hint. The review of the closed quiz shows the
+domains.
 
 In an exam and in a timed exam, tick **Flag for review** to return to a question later. The **All questions** grid
 shows each question, its state and its flag. Select a cell to open its question. The cell saves the answer and the

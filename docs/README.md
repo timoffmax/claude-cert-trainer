@@ -4,8 +4,8 @@ Use this index to find the right page. The [front page](../README.md) has the sh
 
 For learners:
 
-- [User guide](user-guide.md): select a certification, follow the roadmap, start a quiz, take a timed exam, read
-  the feedback and the statistics.
+- [User guide](user-guide.md): select a certification, follow the roadmap, study by objective, start a quiz, take a
+  timed exam, read the feedback and the statistics.
 - [Accounts](accounts.md): log in, create an account, change a password, and the admin tasks.
 
 For the person who runs the app:

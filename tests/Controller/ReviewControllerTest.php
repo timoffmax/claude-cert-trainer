@@ -106,7 +106,7 @@ final class ReviewControllerTest extends WebTestCase
         self::assertSame([AttemptMode::Review->value, AttemptStatus::Active->value, 3], [$attempt['mode'], $attempt['status'], $attempt['length']]);
         self::assertSame($this->questionIdsOf($this->questions, ['oldest', 'missed', 'recent']), $this->pickedQuestionIds($attemptId));
         $crawler = $this->client->request('GET', '/quiz/q/1');
-        self::assertStringContainsString('Review', $crawler->filter('.quiz-progress')->text());
+        self::assertSame('Review · Agentic Architecture & Orchestration', $crawler->filter('.quiz-progress')->text());
     }
 
     public function testGivenLengthTakesTheMostOverdueQuestions(): void

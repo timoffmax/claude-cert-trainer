@@ -142,6 +142,19 @@ enum Certification: string
     }
 
     /**
+     * Returns the exam guide's word for one category of a public bank: a task statement or an objective.
+     *
+     * @return string
+     */
+    public function categoryNoun(): string
+    {
+        return match ($this) {
+            self::ClaudeArchitect => 'task statement',
+            self::ClaudeDeveloper => 'objective',
+        };
+    }
+
+    /**
      * Returns the name of the roadmap file of this certification.
      *
      * @return string

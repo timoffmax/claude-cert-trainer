@@ -47,12 +47,17 @@ final readonly class StatsRepository
 
     private const string BANK_CATEGORY_SQL = 'SELECT q.bank AS bank, q.category AS category, COUNT(*) AS total, ' . self::CORRECT_SUM . ' ' . self::SCORED_ITEMS . ' GROUP BY bank, category ORDER BY bank, category';
 
+    /** Groups by domain too: a category name is free text, so two domains of a private pack may share one. */
+    private const string TOPIC_CATEGORY_SQL = 'SELECT q.exam_topic AS topic, q.category AS category, COUNT(*) AS total, ' . self::CORRECT_SUM . ' ' . self::SCORED_ITEMS . ' GROUP BY topic, category ORDER BY topic, category';
+
     /** The correct keys the item was graded against decide single or multi, so that an owner's override counts. */
     private const string ANSWER_KIND_SQL = 'SELECT CASE WHEN json_array_length(i.correct_keys_at_grading) > 1 THEN 1 ELSE 0 END AS is_multi, COUNT(*) AS total, ' . self::CORRECT_SUM . ' ' . self::SCORED_ITEMS . ' GROUP BY is_multi ORDER BY is_multi';
 
     private const string EXAM_SCORE_SQL = 'SELECT id, finished_at, scored_count, correct_count FROM attempt WHERE user_id = :' . self::PARAM_USER . ' AND certification = :' . self::PARAM_CERTIFICATION . ' AND mode = :' . self::PARAM_EXAM_MODE . ' AND status IN (:' . self::PARAM_CLOSED . ') AND scored_count > 0 ORDER BY finished_at, id';
 
     private const string SEEN_SUBQUERY = 'SELECT i.question_id FROM attempt_item i JOIN attempt a ON a.id = i.attempt_id WHERE a.user_id = :' . self::PARAM_USER . ' AND a.certification = :' . self::PARAM_CERTIFICATION . ' AND a.status IN (:' . self::PARAM_CLOSED . ') AND i.was_scored = 1 AND i.answered_at IS NOT NULL';
+
+    private const string SEEN_IDS_SQL = 'SELECT DISTINCT s.question_id FROM (' . self::SEEN_SUBQUERY . ') s ORDER BY s.question_id';
 
     private const string COVERAGE_SQL = 'SELECT q.exam_topic AS topic, COUNT(*) AS pool, SUM(CASE WHEN q.id IN (' . self::SEEN_SUBQUERY . ') THEN 1 ELSE 0 END) AS seen FROM question q LEFT JOIN question_fix f ON f.question_id = q.id WHERE q.retired_at IS NULL AND q.exam_topic IN (:' . self::PARAM_TOPICS . ') AND (f.id IS NULL OR (f.status NOT IN (:' . self::PARAM_UNSCORED_FIXES . ') AND f.based_on_hash = q.content_hash)) GROUP BY topic ORDER BY topic';
 
@@ -109,6 +114,31 @@ final readonly class StatsRepository
         foreach ($rows as $row) {
             $result[] = [
                 'bank' => DbValue::toString($row['bank']),
+                'category' => DbValue::toString($row['category']),
+                'total' => DbValue::toInt($row['total']),
+                'correct' => DbValue::toInt($row['correct']),
+            ];
+        }
+
+        return $result;
+    }
+
+    /**
+     * Returns the scored items per domain and raw category over every bank.
+     *
+     * @param User $user
+     * @param Certification $certification
+     *
+     * @return list<array{topic: string, category: string, total: int, correct: int}>
+     */
+    public function topicCategoryTotals(User $user, Certification $certification): array
+    {
+        $result = [];
+        $rows = $this->fetchScored(self::TOPIC_CATEGORY_SQL, $user, $certification);
+
+        foreach ($rows as $row) {
+            $result[] = [
+                'topic' => DbValue::toString($row['topic']),
                 'category' => DbValue::toString($row['category']),
                 'total' => DbValue::toInt($row['total']),
                 'correct' => DbValue::toInt($row['correct']),
@@ -216,6 +246,36 @@ final readonly class StatsRepository
                 'pool' => DbValue::toInt($row['pool']),
                 'seen' => DbValue::toInt($row['seen']),
             ];
+        }
+
+        return $result;
+    }
+
+    /**
+     * Returns the ids of the questions with a scored answer of a closed attempt of the certification, lowest first.
+     *
+     * @param User $user
+     * @param Certification $certification
+     *
+     * @return list<int>
+     */
+    public function seenQuestionIds(User $user, Certification $certification): array
+    {
+        $result = [];
+        $closedValues = $this->closedStatusValues();
+        $userId = $user->getId();
+        $ids = $this->connection->fetchFirstColumn(
+            self::SEEN_IDS_SQL,
+            [
+                self::PARAM_USER => $userId,
+                self::PARAM_CERTIFICATION => $certification->value,
+                self::PARAM_CLOSED => $closedValues,
+            ],
+            [self::PARAM_CLOSED => ArrayParameterType::STRING],
+        );
+
+        foreach ($ids as $id) {
+            $result[] = DbValue::toInt($id);
         }
 
         return $result;

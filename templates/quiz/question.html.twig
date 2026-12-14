@@ -27,7 +27,8 @@
 
     <div class="{{ is_exam_run ? 'lg:grid lg:grid-cols-[minmax(0,1fr)_18rem] lg:items-start lg:gap-8' }}">
         <div class="min-w-0">
-            <p class="quiz-progress m-0 text-sm text-muted">{{ attempt.mode.label }} · {{ item.topic.label }}</p>
+            {#- An exam run hides the domain, so that the label gives no hint to the answer; the review after it shows it. -#}
+            <p class="quiz-progress m-0 text-sm text-muted">{{ attempt.mode.label }}{% if not is_exam_run %} · {{ item.topic.label }}{% endif %}</p>
             {% if seconds_left is not null %}
                 <p class="hint timer-hint mt-1">Ends {{ attempt.deadlineAt|date('H:i:s') }} UTC. At zero, an open page saves its answer and finishes the exam.</p>
             {% endif %}

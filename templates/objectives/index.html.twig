@@ -1,0 +1,68 @@
+{% extends 'base.html.twig' %}
+{% import 'stats/_charts.html.twig' as charts %}
+
+{% block title %}Study{% endblock %}
+
+{% block width %}max-w-5xl{% endblock %}
+
+{% block body %}
+    {% set noun = certification.categoryNoun %}
+    <h1>Study by {{ noun }}</h1>
+
+    <p class="study-intro hint">
+        Each {{ noun }} of the {{ certification.code }} exam guide with your coverage and accuracy. Open one to see the
+        documentation pages its questions cite: read them, then check yourself with Practise. Practise starts up to
+        {{ practice_length }} training questions of the {{ noun }}, the unseen ones first. Coverage counts the questions
+        that can count (no disputed or stale fix) with at least one scored answer; accuracy counts your scored answers.
+    </p>
+    {% if open_attempt and (not open_attempt.isExpiredAt(now)) %}
+        <p class="alert alert-notice start-warning">
+            A quiz is still open (started {{ open_attempt.startedAt|date('Y-m-d H:i') }} UTC). {% include 'quiz/_new_start_effect.html.twig' with {attempt: open_attempt, starter: 'a practice'} only %}
+        </p>
+    {% endif %}
+
+    {% if domains is empty %}
+        <p class="placeholder card">No question of this certification is in the bank yet.</p>
+    {% endif %}
+
+    {% for domain in domains %}
+        <section class="card study-domain study-{{ domain.topic.value }}">
+            <h2>{{ domain.topic.label }} <span class="text-sm font-normal text-muted">({{ domain.topic.weight }}%)</span></h2>
+            <ul class="objective-list m-0 list-none p-0">
+                {% for row in domain.rows %}
+                    <li class="objective-row grid items-start gap-x-3 gap-y-1 border-b border-line py-2 last:border-b-0 sm:grid-cols-[1fr_auto]">
+                        <details class="objective-details min-w-0">
+                            <summary class="grid min-h-11 cursor-pointer grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 tabular-nums sm:grid-cols-[1fr_auto_auto_10rem]">
+                                <span class="objective-name font-semibold"><span class="bank-caret" aria-hidden="true">▾</span>{{ row.name }}</span>
+                                <span class="objective-coverage whitespace-nowrap text-sm text-muted">{{ row.seenCount }}/{{ row.questionCount }} seen</span>
+                                <span class="objective-accuracy whitespace-nowrap text-sm">{{ charts.accuracy(row.accuracy) }}</span>
+                                <span class="col-span-2 sm:col-span-1">{{ charts.bar(row.accuracy.percent, pass_mark) }}</span>
+                            </summary>
+                            {% if row.docLinks is empty %}
+                                <p class="objective-no-links hint mb-2 ml-6">No question of this {{ noun }} has a documentation link.</p>
+                            {% else %}
+                                <ul class="objective-links mb-2 ml-6 mt-1 list-disc pl-4 text-sm">
+                                    {% for link in row.docLinks %}
+                                        <li><a class="tap-link break-all" href="{{ link.url }}" rel="noopener noreferrer" target="_blank">{{ link.url|replace({'https://': ''}) }}</a> <span class="text-muted">({{ link.questionCount }} {{ link.questionCount == 1 ? 'question' : 'questions' }})</span></li>
+                                    {% endfor %}
+                                </ul>
+                            {% endif %}
+                        </details>
+                        <form class="objective-practise" method="post" action="{{ path('app_objective_practise') }}">
+                            <input type="hidden" name="_token" value="{{ csrf_token('objective-practise') }}">
+                            <input type="hidden" name="topic" value="{{ row.topic.value }}">
+                            <input type="hidden" name="category" value="{{ row.name }}">
+                            <input type="hidden" name="certification" value="{{ certification.value }}">
+                            <button type="submit" class="btn btn-secondary">Practise<span class="visually-hidden"> {{ row.name }}</span></button>
+                        </form>
+                    </li>
+                {% endfor %}
+            </ul>
+        </section>
+    {% endfor %}
+
+    <p class="study-notice hint">
+        The links lead to the pages the questions cite, mostly the Anthropic and MCP documentation, and open in a new
+        tab. This app is unofficial: it is not affiliated with or endorsed by Anthropic.
+    </p>
+{% endblock %}
