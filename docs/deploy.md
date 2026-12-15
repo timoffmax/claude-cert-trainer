@@ -189,8 +189,9 @@ Production runs the app on one static FrankenPHP binary: FrankenPHP 1.14.1 with 
 setup does not need it.
 
 - `tools/fetch-frankenphp` downloads the pinned binary for this computer to `tools/frankenphp` (git-ignored). It
-  checks the sha256 against `deploy/frankenphp.sha256sums`. FrankenPHP has binaries for Linux x86_64 and aarch64
-  and for macOS arm64.
+  checks the sha256 against `deploy/frankenphp.sha256sums`. It downloads from this repository's `frankenphp-v1.14.1`
+  prerelease, a mirror of the upstream files: upstream replaces its release files every night. FrankenPHP has
+  binaries for Linux x86_64 and aarch64 and for macOS arm64.
 - `tools/php` runs PHP from this binary, for example `tools/php bin/console about`.
 - `tools/composer` runs the host `composer`. It runs the pinned `composer.phar` through `tools/php` when there is no
   host Composer or when `COMPOSER_PHAR=1` is set. `tools/fetch-composer` downloads the phar and checks it against

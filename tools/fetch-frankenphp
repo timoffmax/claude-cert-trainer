@@ -1,6 +1,8 @@
 #!/bin/sh
-# Download the pinned FrankenPHP release binary and check it against deploy/frankenphp.sha256sums (the sha256
-# digests that GitHub publishes for the release assets). Keeps a file that already has the right digest.
+# Download the pinned FrankenPHP release binary and check it against deploy/frankenphp.sha256sums. Keeps a file that
+# already has the right digest. The files come from this repository's frankenphp-$VERSION prerelease, a mirror:
+# php/frankenphp rebuilds the binaries of its latest release every night and replaces the release files, so a pinned
+# sha256 does not stay downloadable there.
 #
 #   tools/fetch-frankenphp                          the binary for this computer, to tools/frankenphp
 #   tools/fetch-frankenphp ASSET OUTPUT             one asset (for example frankenphp-linux-aarch64) to OUTPUT
@@ -8,7 +10,7 @@
 set -eu
 
 VERSION=v1.14.1
-BASE_URL="https://github.com/php/frankenphp/releases/download/$VERSION"
+BASE_URL="https://github.com/timoffmax/claude-cert-trainer/releases/download/frankenphp-$VERSION"
 TOOLS="$(cd "$(dirname "$0")" && pwd)"
 SUMS="$TOOLS/../deploy/frankenphp.sha256sums"
 
