@@ -2,7 +2,7 @@
 
 {% block title %}Question {{ item.position }} of {{ attempt.length }}{% endblock %}
 
-{% block width %}{{ is_exam_run ? 'max-w-5xl' : 'max-w-3xl' }}{% endblock %}
+{% block width %}{{ is_exam_run ? 'max-w-5xl xl:max-w-6xl' : 'page-reading' }}{% endblock %}
 
 {#- The countdown script only shows the time and presses the hidden finish button at zero; the server checks the
     deadline. -#}

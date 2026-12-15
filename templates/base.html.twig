@@ -16,7 +16,7 @@
     <body>
         <a class="skip-link btn btn-primary" href="#main">Skip to content</a>
         <header class="site-header relative border-b border-line bg-surface">
-            <div class="mx-auto flex max-w-5xl items-center gap-2 px-3 py-1.5 sm:px-6 xl:max-w-7xl">
+            <div class="page-frame mx-auto flex items-center gap-2 px-3 py-1.5 sm:px-6">
                 <a class="site-name mr-auto flex min-h-11 items-center gap-2 font-bold whitespace-nowrap text-text no-underline xl:mr-4" href="{{ path('app_dashboard') }}">
                     <span class="inline-flex size-8 items-center justify-center rounded-lg bg-accent text-sm text-on-accent" aria-hidden="true">ca</span>
                     claude-cert-trainer
@@ -83,7 +83,7 @@
                 {% endif %}
             </div>
         </header>
-        <main class="site-main mx-auto px-4 pt-4 pb-16 focus:outline-none sm:px-6 sm:pt-6 {% block width %}max-w-3xl{% endblock %}" id="main" tabindex="-1">
+        <main class="site-main mx-auto px-4 pt-4 pb-16 focus:outline-none sm:px-6 sm:pt-6 {% block width %}page-reading{% endblock %}" id="main" tabindex="-1">
             {% if app.user %}
                 {% for type, messages in app.flashes(['error', 'notice']) %}
                     {% for message in messages %}

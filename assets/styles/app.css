@@ -238,6 +238,16 @@
 }
 
 @layer components {
+    /* Page widths. The frame holds the header and the list, table and dashboard pages, so their edges line up; it
+       grows on big screens. A reading page (one question, a form, an attempt) stays narrower for short lines. */
+    .page-frame {
+        @apply max-w-5xl xl:max-w-7xl 2xl:max-w-[100rem];
+    }
+
+    .page-reading {
+        @apply max-w-3xl xl:max-w-4xl;
+    }
+
     /* Buttons: one height (44px) and one shape; a link styled as a button takes the same classes. */
     .btn {
         @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border px-4 py-2 text-center text-base font-semibold no-underline transition-colors;
@@ -278,6 +288,11 @@
 
     .hint {
         @apply text-sm text-muted;
+    }
+
+    /* A hint paragraph keeps a readable line length on the wide pages. */
+    p.hint {
+        @apply max-w-[120ch];
     }
 
     .placeholder {

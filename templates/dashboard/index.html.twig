@@ -3,6 +3,8 @@
 
 {% block title %}Dashboard{% endblock %}
 
+{% block width %}page-frame{% endblock %}
+
 {% block body %}
     <h1>Dashboard</h1>
 
@@ -177,7 +179,7 @@
         <section class="card mb-0 flex flex-col">
             <h2>Practice</h2>
             <p class="hint mt-0 flex-1">Pick the mode, the domains and the length. Training shows the verdict after each answer.</p>
-            <a class="btn btn-secondary" href="{{ path('app_quiz_new') }}">New quiz</a>
+            <a class="btn btn-secondary sm:self-start" href="{{ path('app_quiz_new') }}">New quiz</a>
         </section>
         <section class="card mb-0 flex flex-col">
             <h2>Exam simulation</h2>

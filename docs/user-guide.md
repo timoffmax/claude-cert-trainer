@@ -155,6 +155,8 @@ questions for each. A link that an admin fix sets replaces the link of the bank,
 pages, then select **Practise** to check yourself. Most links lead to the Anthropic or the MCP documentation; a
 private pack or a fix can cite another page. The links open in a new tab. The app fetches nothing.
 
+![The CCAR-F study page with task statement 1.1 open, its documentation pages and the coverage, accuracy and Practise of each row](images/study.png)
+
 A practice is a training quiz over the domain of the row: the **Attempts** page and the review show that domain,
 not the name of the task statement or objective. **Practise** closes an open quiz, as each new quiz does. The page
 warns you when a quiz is open. A name without a question starts nothing and shows a message.
