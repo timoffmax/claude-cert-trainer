@@ -208,6 +208,18 @@ To run the checks of the CI job `production-runtime`:
 2. Run `make lint PHP=tools/php`.
 3. Run `make test PHP=tools/php`.
 
+To pin another FrankenPHP version:
+
+1. Download the three binaries from FrankenPHP's release.
+2. Check each with
+   `gh attestation verify <file> --repo php/frankenphp --signer-workflow php/frankenphp/.github/workflows/static.yaml`.
+   Add `--format json --jq '.[0].verificationResult.signature.certificate.runInvocationURI'` to see the workflow run
+   that built the file. All three must come from one run; download again when they do not.
+3. Publish them as a prerelease `frankenphp-<version>` of this repository, not marked as latest. Use
+   `gh release create ... --prerelease --latest=false`.
+4. Put their sha256 in `deploy/frankenphp.sha256sums` and the version in `VERSION` of `tools/fetch-frankenphp`.
+   The x86_64 digest also goes in `PINNED_LINUX_X86_64` of `tests/Deploy/DeployFilesTest.php`.
+
 PHPStan, PHP-CS-Fixer and Rector never run under `tools/php`: they start their worker processes through
 `PHP_BINARY`.
 

@@ -80,7 +80,7 @@ final class DeployFilesTest extends TestCase
 
     private const string FIXTURE_TLS_NAMES = 'TLS_NAMES=trainer.test';
 
-    private const string PINNED_LINUX_X86_64 = '8b542302d404a4d5209bff4e66fd18001c03973f03c28f06dd1f4f0cb5b7233f';
+    private const string PINNED_LINUX_X86_64 = '5393b19d37609340fffa264108bf1a532310e759f8a54f02de7dc7ab414423e0';
 
     private const string PINNED_TAILWIND_LINUX_X64 = 'e47695cee3f0d90623a91f3939b08bdee610eb5ad99340adff9d4145b284d6cc';
 
