@@ -765,7 +765,8 @@
         @apply m-0 mb-2 wrap-anywhere sm:mb-0;
     }
 
-    /* Tables. Below sm, a table marked stack-table turns each row into a card; data-label names a cell's column. */
+    /* Tables. Below md (phones and small tablets), a table marked stack-table turns each row into a card; data-label
+       names a cell's column. Its scroll wrapper is relative, so that the hidden texts in the cells stay inside it. */
     .data-table {
         @apply w-full border-collapse text-left tabular-nums;
     }
@@ -780,7 +781,7 @@
     }
 
     .stack-table {
-        @variant max-sm {
+        @variant max-md {
             & thead {
                 @apply sr-only;
             }
@@ -809,12 +810,16 @@
                 content: attr(data-label) ": ";
                 @apply font-normal text-muted;
             }
+
+            & td .bar {
+                @apply mt-0;
+            }
         }
     }
 
-    /* A stack-table inside a card: flat rows with a divider on phones, not a card inside the card. */
+    /* A stack-table inside a card: flat rows with a divider below md, not a card inside the card. */
     .flat-stack {
-        @variant max-sm {
+        @variant max-md {
             & tr {
                 @apply mb-0 rounded-none border-0 border-b border-line bg-transparent px-0 last:border-b-0;
             }

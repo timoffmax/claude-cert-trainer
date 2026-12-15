@@ -43,7 +43,7 @@
         </section>
     </div>
 
-    <div class="mt-6 sm:overflow-x-auto sm:rounded-2xl sm:border sm:border-line sm:bg-surface">
+    <div class="mt-6 relative md:overflow-x-auto md:rounded-2xl md:border md:border-line md:bg-surface">
         <table class="review-boxes data-table stack-table">
             <thead>
                 <tr>
@@ -56,8 +56,8 @@
                 {% for box, count in box_counts %}
                     <tr class="review-box-row">
                         <td>Box {{ box }}</td>
-                        <td class="meta max-sm:text-sm" data-label="Next review after">{{ box_days[box] }} {{ box_days[box] == 1 ? 'day' : 'days' }}</td>
-                        <td class="meta max-sm:text-sm" data-label="Questions">{{ count }}</td>
+                        <td class="meta max-md:text-sm" data-label="Next review after">{{ box_days[box] }} {{ box_days[box] == 1 ? 'day' : 'days' }}</td>
+                        <td class="meta max-md:text-sm" data-label="Questions">{{ count }}</td>
                     </tr>
                 {% endfor %}
             </tbody>

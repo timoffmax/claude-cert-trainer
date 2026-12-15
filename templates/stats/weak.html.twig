@@ -51,7 +51,7 @@
     {% if weak_questions is empty %}
         <p class="placeholder mt-6">No weak question{% if topic %} in {{ topic.label }}{% endif %}.</p>
     {% else %}
-        <div class="mt-6 sm:overflow-x-auto sm:rounded-2xl sm:border sm:border-line sm:bg-surface">
+        <div class="mt-6 relative md:overflow-x-auto md:rounded-2xl md:border md:border-line md:bg-surface">
             <table class="questions weak-list data-table stack-table">
                 <thead>
                     <tr>
@@ -65,11 +65,11 @@
                 <tbody>
                     {% for weak in weak_questions %}
                         <tr class="weak-row">
-                            <td class="question-cell max-sm:font-normal"><a class="wrap-anywhere" href="{{ path('app_question_show', {id: weak.question.id}) }}">{{ weak.question.text|length > 100 ? "#{weak.question.text|slice(0, 100)}…" : weak.question.text }}</a></td>
-                            <td class="meta text-muted max-sm:text-sm">{{ weak.question.examTopic.label }}</td>
-                            <td class="meta max-sm:text-sm" data-label="Wrong">{{ weak.spot.wrongCount }}</td>
-                            <td class="meta max-sm:text-sm" data-label="Right since">{{ weak.spot.rightStreak }}/{{ exit_streak }}</td>
-                            <td class="meta date max-sm:text-sm" data-label="Last wrong">{{ weak.lastWrongAt|date('Y-m-d H:i', 'UTC') }}</td>
+                            <td class="question-cell max-md:font-normal"><a class="wrap-anywhere" href="{{ path('app_question_show', {id: weak.question.id}) }}">{{ weak.question.text|length > 100 ? "#{weak.question.text|slice(0, 100)}…" : weak.question.text }}</a></td>
+                            <td class="meta text-muted max-md:text-sm">{{ weak.question.examTopic.label }}</td>
+                            <td class="meta max-md:text-sm" data-label="Wrong">{{ weak.spot.wrongCount }}</td>
+                            <td class="meta max-md:text-sm" data-label="Right since">{{ weak.spot.rightStreak }}/{{ exit_streak }}</td>
+                            <td class="meta date max-md:text-sm" data-label="Last wrong">{{ weak.lastWrongAt|date('Y-m-d H:i', 'UTC') }}</td>
                         </tr>
                     {% endfor %}
                 </tbody>

@@ -55,15 +55,15 @@
                 </thead>
                 <tbody>
                     {% for row in report.topics %}
-                        <tr class="topic-row topic-{{ row.topic.value }} max-sm:grid max-sm:grid-cols-[max-content_minmax(0,1fr)] max-sm:items-center max-sm:gap-x-3 max-sm:gap-y-0.5">
-                            <th scope="row" class="max-sm:col-span-2">{{ row.topic.label }}</th>
-                            <td class="all-time whitespace-nowrap" data-label="All time">{{ charts.accuracy(row.allTime) }}</td>
-                            <td class="w-40 max-sm:w-auto">{{ charts.bar(row.allTime.percent, pass_mark) }}</td>
-                            <td class="latest whitespace-nowrap max-sm:col-span-2" data-label="Latest answer">{{ charts.accuracy(row.readiness.latest) }}</td>
-                            <td class="readiness whitespace-nowrap max-sm:col-span-2" data-label="Readiness">{% include 'stats/_readiness.html.twig' with {state: row.readiness.state} only %}</td>
-                            <td class="recent whitespace-nowrap max-sm:col-span-2" data-label="Last {{ recent_days }} days">{{ charts.accuracy(row.recent) }}</td>
-                            <td class="trend whitespace-nowrap max-sm:col-span-2" data-label="Trend">{% if row.trend is null %}–{% elseif row.trend > 0 %}+{{ row.trend }}{% else %}{{ row.trend }}{% endif %}</td>
-                            <td class="topic-action max-sm:col-span-2 max-sm:pt-1">{% include 'stats/_practise.html.twig' with {topic: row.topic} only %}</td>
+                        <tr class="topic-row topic-{{ row.topic.value }} max-md:grid max-md:grid-cols-[max-content_minmax(0,1fr)] max-md:items-center max-md:gap-x-3 max-md:gap-y-0.5">
+                            <th scope="row" class="max-md:col-span-2">{{ row.topic.label }}</th>
+                            <td class="all-time lg:whitespace-nowrap" data-label="All time">{{ charts.accuracy(row.allTime) }}</td>
+                            <td class="w-40 max-md:w-auto">{{ charts.bar(row.allTime.percent, pass_mark) }}</td>
+                            <td class="latest lg:whitespace-nowrap max-md:col-span-2" data-label="Latest answer">{{ charts.accuracy(row.readiness.latest) }}</td>
+                            <td class="readiness lg:whitespace-nowrap max-md:col-span-2" data-label="Readiness">{% include 'stats/_readiness.html.twig' with {state: row.readiness.state} only %}</td>
+                            <td class="recent lg:whitespace-nowrap max-md:col-span-2" data-label="Last {{ recent_days }} days">{{ charts.accuracy(row.recent) }}</td>
+                            <td class="trend lg:whitespace-nowrap max-md:col-span-2" data-label="Trend">{% if row.trend is null %}–{% elseif row.trend > 0 %}+{{ row.trend }}{% else %}{{ row.trend }}{% endif %}</td>
+                            <td class="topic-action max-md:col-span-2 max-md:pt-1">{% include 'stats/_practise.html.twig' with {topic: row.topic, align: 'md:justify-end'} only %}</td>
                         </tr>
                     {% endfor %}
                 </tbody>

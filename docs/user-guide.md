@@ -463,7 +463,7 @@ A timed exam shows the panel only in its review. For the check files and rules, 
 
 The **Questions** page shows the check of each question in the **Check** column: the verdict ("looks right",
 "looks wrong" or "undecided") and the trust, for example "looks wrong trust 30%". An outdated check shows as
-"outdated" ("check outdated" on a phone).
+"outdated" ("check outdated" in the card layout of a phone or a small tablet).
 
 1. Open **Questions**.
 2. Select a value in the **Check** filter. Then select **Filter**.
@@ -654,7 +654,7 @@ choice stays in this browser only. Without JavaScript, the app follows the syste
 The app works on a phone:
 
 - Below 1280 CSS pixels, the header links move into the **Menu** list. It works without JavaScript.
-- Below 640 CSS pixels, wide tables show one card per row.
+- Below 768 CSS pixels (phones and small tablets), wide tables show one card per row.
 - During a quiz, a bar at the top shows the question number. In an exam it also has a link to the question grid, and
   in a timed exam the time left.
 - The answer buttons stay at the bottom of the screen.
