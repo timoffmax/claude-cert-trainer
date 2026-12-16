@@ -41,8 +41,9 @@ All site values come from a site file, `deploy/site.env`. Git ignores it.
    - the optional host names of the certificate (`TLS_NAMES`).
 3. Configure the router to always give the server the same address. The Caddyfile binds to that address.
 4. Merge your change into `main` and push it. Then check out `main` and pull. `bin/deploy` deploys only a clean
-   `main` that equals `origin/main`. The dry run shows a warning when this check fails; `--apply` stops. When
-   `git fetch` fails, both stop.
+   `main` that equals `origin/main`. Clean means: no changed or untracked file (ignored files are allowed) and no
+   tracked file marked assume-unchanged or skip-worktree. The dry run shows a warning when this check fails;
+   `--apply` stops. When a git command of the check fails (`git fetch`, `git status`, `git ls-files`), both stop.
 5. Run `bin/deploy`. It builds HEAD and shows an rsync dry run. It changes nothing on the server.
 
 **WARNING: when rsync would delete a file outside `app/public/assets/`, `bin/deploy --apply` stops before it changes

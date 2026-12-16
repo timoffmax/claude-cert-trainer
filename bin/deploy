@@ -94,9 +94,14 @@ check_branch() {
   # Deploy only a clean $DEPLOY_BRANCH that equals origin/$DEPLOY_BRANCH. No flag or variable skips this.
   local git=(git -C "$PROJECT_DIR")
   local current
+  local status
+  local tracked
+  local hidden
   local head
   local upstream
 
+  # An inherited GIT_DIR (or one of its friends) would point the checks at another repository.
+  unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY
   say "check that $DEPLOY_BRANCH is clean and equals origin/$DEPLOY_BRANCH"
   "${git[@]}" fetch --quiet origin "$DEPLOY_BRANCH" || die "git fetch origin $DEPLOY_BRANCH failed"
   current="$("${git[@]}" branch --show-current)"
@@ -105,8 +110,19 @@ check_branch() {
     guard_failed "Deploy runs only from $DEPLOY_BRANCH (current: ${current:-detached HEAD}). Merge the change into $DEPLOY_BRANCH and push it first."
   fi
 
-  if [ -n "$("${git[@]}" status --porcelain)" ]; then
+  # --untracked-files=all: status.showUntrackedFiles=no must not hide an untracked file. A failed git stops both.
+  status="$("${git[@]}" status --porcelain --untracked-files=all)" || die "git status failed"
+
+  if [ -n "$status" ]; then
     guard_failed "the working tree has uncommitted or untracked files: commit them and merge them into $DEPLOY_BRANCH, or stash them"
+  fi
+
+  # git status does not see a change to a file marked assume-unchanged (a lowercase tag) or skip-worktree (S).
+  tracked="$("${git[@]}" ls-files -v)" || die "git ls-files failed"
+  hidden="$(printf '%s\n' "$tracked" | grep -E '^([a-z]|S) ' || true)"
+
+  if [ -n "$hidden" ]; then
+    guard_failed "tracked files are marked assume-unchanged or skip-worktree (git ls-files -v): clear the marks with git update-index --no-assume-unchanged / --no-skip-worktree"
   fi
 
   head="$("${git[@]}" rev-parse --verify -q HEAD || true)"
