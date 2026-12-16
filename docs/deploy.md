@@ -43,7 +43,10 @@ All site values come from a site file, `deploy/site.env`. Git ignores it.
 4. Merge your change into `main` and push it. Then check out `main` and pull. `bin/deploy` deploys only a clean
    `main` that equals `origin/main`. Clean means: no changed or untracked file (ignored files are allowed) and no
    tracked file marked assume-unchanged or skip-worktree. The dry run shows a warning when this check fails;
-   `--apply` stops. When a git command of the check fails (`git fetch`, `git status`, `git ls-files`), both stop.
+   `--apply` stops. When a git command of the check fails (`git fetch` from origin, `git status`, `git ls-files`,
+   `git rev-parse`), both stop. The check first unsets every git variable that `git rev-parse --local-env-vars`
+   lists (`GIT_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE` etc.) and sets `GIT_NO_REPLACE_OBJECTS=1`, so the check and
+   the `git archive` of the build use this repository and ignore replace refs.
 5. Run `bin/deploy`. It builds HEAD and shows an rsync dry run. It changes nothing on the server.
 
 **WARNING: when rsync would delete a file outside `app/public/assets/`, `bin/deploy --apply` stops before it changes

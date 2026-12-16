@@ -12,9 +12,11 @@
 #   bin/deploy --apply --allow-deleting   the same, but the deletions that the dry run listed go through
 #
 # The real rsync never follows a dry run by itself: only --apply starts it. It deploys only a clean main that equals
-# origin/main (after a git fetch): merge the change into main and push it first. The dry run prints a failed check as
-# a warning and goes on; --apply stops. A failed git fetch stops both (the dry run needs the server anyway). Ignored
-# files do not count; banks-private/ (git-ignored private packs) is copied in from the working copy by
+# origin/main (after a git fetch from origin): merge the change into main and push it first. The dry run prints a
+# failed check as a warning and goes on; --apply stops. A failed git command of the check (fetch, status, rev-parse,
+# etc.) stops both. The check unsets the git variables that git rev-parse --local-env-vars lists (GIT_DIR,
+# GIT_WORK_TREE, GIT_INDEX_FILE etc.) and sets GIT_NO_REPLACE_OBJECTS=1, also for the git archive of the build.
+# Ignored files do not count; banks-private/ (git-ignored private packs) is copied in from the working copy by
 # deploy/copy-private-banks.
 # Synced: app/ (the build) and bin/frankenphp (the FrankenPHP binary for SERVER_ARCH, sha256 checked against
 # deploy/frankenphp.sha256sums; tools/frankenphp when it is that binary, else tools/fetch-frankenphp downloads it).
@@ -72,7 +74,7 @@ parse_args() {
     case "$arg" in
       --apply) APPLY=yes ;;
       --allow-deleting) ALLOW_DELETING=yes ;;
-      *) sed -n '2,27p' "$0"; exit 2 ;;
+      *) sed -n '2,29p' "$0"; exit 2 ;;
     esac
   done
 
@@ -93,6 +95,8 @@ guard_failed() {
 check_branch() {
   # Deploy only a clean $DEPLOY_BRANCH that equals origin/$DEPLOY_BRANCH. No flag or variable skips this.
   local git=(git -C "$PROJECT_DIR")
+  local upstream_ref="refs/remotes/origin/$DEPLOY_BRANCH"
+  local git_env_vars
   local current
   local status
   local tracked
@@ -100,11 +104,18 @@ check_branch() {
   local head
   local upstream
 
-  # An inherited GIT_DIR (or one of its friends) would point the checks at another repository.
-  unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY
+  # An inherited GIT_DIR, GIT_WORK_TREE, GIT_INDEX_FILE etc. would point the checks (and the git archive of the
+  # build) at another repository: unset every variable that git rev-parse --local-env-vars lists. Replace refs
+  # could swap the content of the checked commit in git archive: GIT_NO_REPLACE_OBJECTS=1 turns them off.
+  git_env_vars="$(git rev-parse --local-env-vars)" || die "git rev-parse --local-env-vars failed"
+  # shellcheck disable=SC2086 # one variable name per word
+  unset $git_env_vars
+  export GIT_NO_REPLACE_OBJECTS=1
   say "check that $DEPLOY_BRANCH is clean and equals origin/$DEPLOY_BRANCH"
-  "${git[@]}" fetch --quiet origin "$DEPLOY_BRANCH" || die "git fetch origin $DEPLOY_BRANCH failed"
-  current="$("${git[@]}" branch --show-current)"
+  # The explicit refspec updates $upstream_ref even when remote.origin.fetch does not cover $DEPLOY_BRANCH.
+  "${git[@]}" fetch --quiet origin "+refs/heads/$DEPLOY_BRANCH:$upstream_ref" \
+    || die "git fetch origin $DEPLOY_BRANCH failed"
+  current="$("${git[@]}" branch --show-current)" || die "git branch --show-current failed"
 
   if [ "$current" != "$DEPLOY_BRANCH" ]; then
     guard_failed "Deploy runs only from $DEPLOY_BRANCH (current: ${current:-detached HEAD}). Merge the change into $DEPLOY_BRANCH and push it first."
@@ -125,10 +136,11 @@ check_branch() {
     guard_failed "tracked files are marked assume-unchanged or skip-worktree (git ls-files -v): clear the marks with git update-index --no-assume-unchanged / --no-skip-worktree"
   fi
 
-  head="$("${git[@]}" rev-parse --verify -q HEAD || true)"
-  upstream="$("${git[@]}" rev-parse --verify -q "refs/remotes/origin/$DEPLOY_BRANCH" || true)"
+  # The full ref name: a local tag or branch named origin/$DEPLOY_BRANCH cannot shadow it.
+  head="$("${git[@]}" rev-parse --verify -q "HEAD^{commit}")" || die "git rev-parse HEAD failed: the repository has no commit yet"
+  upstream="$("${git[@]}" rev-parse --verify -q "$upstream_ref^{commit}")" || die "git rev-parse $upstream_ref failed"
 
-  if [ -z "$head" ] || [ "$head" != "$upstream" ]; then
+  if [ "$head" != "$upstream" ]; then
     guard_failed "Local $DEPLOY_BRANCH differs from origin/$DEPLOY_BRANCH: push or pull first."
   fi
 }
