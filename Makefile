@@ -53,7 +53,8 @@ help:
 	@echo "make qa                            lint, composer-check, phpstan, cs, rector and test (before a pull request)"
 	@echo "make shellcheck                    shellcheck the shell scripts (skipped without shellcheck)"
 	@echo "make console ARGS='debug:router'   run bin/console"
-	@echo "make deploy-dry-run                build HEAD and show the rsync dry run to the server (bin/deploy)"
+	@echo "make deploy-dry-run                build HEAD and show the rsync dry run to the server (bin/deploy);"
+	@echo "                                   a real deploy runs only from a clean main that equals origin/main"
 	@echo "Options: PHP=... COMPOSER=... SYMFONY=... (the CLI tools), TRUSTED_HOSTS='^...$$'"
 	@echo "         QA_PHP=... (the PHP of PHPStan, PHP-CS-Fixer and Rector; default: php)"
 

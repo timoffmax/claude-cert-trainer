@@ -11,8 +11,11 @@
 #                                         else the real rsync (--chown=0:0), install.sh --units, then a restart
 #   bin/deploy --apply --allow-deleting   the same, but the deletions that the dry run listed go through
 #
-# The real rsync never follows a dry run by itself: only --apply starts it. Uncommitted changes are not deployed;
-# the one exception is banks-private/ (git-ignored private packs), which deploy/copy-private-banks copies in.
+# The real rsync never follows a dry run by itself: only --apply starts it. It deploys only a clean main that equals
+# origin/main (after a git fetch): merge the change into main and push it first. The dry run prints a failed check as
+# a warning and goes on; --apply stops. A failed git fetch stops both (the dry run needs the server anyway). Ignored
+# files do not count; banks-private/ (git-ignored private packs) is copied in from the working copy by
+# deploy/copy-private-banks.
 # Synced: app/ (the build) and bin/frankenphp (the FrankenPHP binary for SERVER_ARCH, sha256 checked against
 # deploy/frankenphp.sha256sums; tools/frankenphp when it is that binary, else tools/fetch-frankenphp downloads it).
 # --delete works inside app/ and bin/ only: data/, credentials/, etc/ and log/ on the server are never touched.
@@ -21,7 +24,7 @@
 #
 # DEPLOY_SITE_ENV=<file> reads another site file. DEPLOY_HOST and DEPLOY_ROOT override DEPLOY_HOST and APP_ROOT
 # of the site file: DEPLOY_HOST="" with DEPLOY_ROOT=<a local folder> syncs to that folder and runs no ssh (a local
-# test). DEPLOY_TREE=<tree id> deploys that tree instead of HEAD: stage the files, then DEPLOY_TREE="$(git write-tree)".
+# test).
 set -euo pipefail
 
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -38,6 +41,7 @@ MAIN_UNIT=claude-cert-trainer.service
 # Left out of the build: the tests, the dev tools and the Docker dev files.
 BUILD_EXCLUDED=(tests dev tools phpunit.dist.xml compose.yaml)
 SSH=(ssh -o BatchMode=yes -o ConnectTimeout=10)
+DEPLOY_BRANCH=main
 APPLY=no
 ALLOW_DELETING=no
 
@@ -68,7 +72,7 @@ parse_args() {
     case "$arg" in
       --apply) APPLY=yes ;;
       --allow-deleting) ALLOW_DELETING=yes ;;
-      *) sed -n '2,24p' "$0"; exit 2 ;;
+      *) sed -n '2,27p' "$0"; exit 2 ;;
     esac
   done
 
@@ -77,32 +81,53 @@ parse_args() {
   fi
 }
 
+guard_failed() {
+  # guard_failed MESSAGE: the dry run warns and goes on; --apply stops.
+  if [ "$APPLY" = "yes" ]; then
+    die "$1"
+  fi
+
+  printf 'WARNING: %s (the dry run goes on; --apply stops here)\n' "$1" >&2
+}
+
+check_branch() {
+  # Deploy only a clean $DEPLOY_BRANCH that equals origin/$DEPLOY_BRANCH. No flag or variable skips this.
+  local git=(git -C "$PROJECT_DIR")
+  local current
+  local head
+  local upstream
+
+  say "check that $DEPLOY_BRANCH is clean and equals origin/$DEPLOY_BRANCH"
+  "${git[@]}" fetch --quiet origin "$DEPLOY_BRANCH" || die "git fetch origin $DEPLOY_BRANCH failed"
+  current="$("${git[@]}" branch --show-current)"
+
+  if [ "$current" != "$DEPLOY_BRANCH" ]; then
+    guard_failed "Deploy runs only from $DEPLOY_BRANCH (current: ${current:-detached HEAD}). Merge the change into $DEPLOY_BRANCH and push it first."
+  fi
+
+  if [ -n "$("${git[@]}" status --porcelain)" ]; then
+    guard_failed "the working tree has uncommitted or untracked files: commit them and merge them into $DEPLOY_BRANCH, or stash them"
+  fi
+
+  head="$("${git[@]}" rev-parse --verify -q HEAD || true)"
+  upstream="$("${git[@]}" rev-parse --verify -q "refs/remotes/origin/$DEPLOY_BRANCH" || true)"
+
+  if [ -z "$head" ] || [ "$head" != "$upstream" ]; then
+    guard_failed "Local $DEPLOY_BRANCH differs from origin/$DEPLOY_BRANCH: push or pull first."
+  fi
+}
+
 build() {
   local head
-  local changes
   local expected
   local actual
   local excluded
   local binary
 
-  head="${DEPLOY_TREE:-}"
+  head="$(git -C "$PROJECT_DIR" rev-parse --verify -q HEAD || true)"
 
   if [ -z "$head" ]; then
-    head="$(git -C "$PROJECT_DIR" rev-parse --verify -q HEAD || true)"
-  fi
-
-  if [ -z "$head" ]; then
-    die "the repository has no commit yet: commit, or stage the files and set DEPLOY_TREE=\"\$(git write-tree)\""
-  fi
-
-  if [ -n "${DEPLOY_TREE:-}" ]; then
-    git -C "$PROJECT_DIR" cat-file -e "$head^{tree}" || die "DEPLOY_TREE=$head is not a tree"
-  fi
-
-  changes="$(git -C "$PROJECT_DIR" status --porcelain)"
-
-  if [ -n "$changes" ]; then
-    say "WARNING: the working tree has changes outside $head; they are NOT deployed"
+    die "the repository has no commit yet"
   fi
 
   say "build $head in $BUILD_DIR"
@@ -258,6 +283,7 @@ read_site() {
 }
 
 parse_args "$@"
+check_branch
 read_site
 build
 dry_run
