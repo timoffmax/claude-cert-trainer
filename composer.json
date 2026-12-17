@@ -19,7 +19,7 @@
         "symfony/clock": "8.2.*",
         "symfony/console": "8.2.*",
         "symfony/dotenv": "8.2.*",
-        "symfony/flex": "^2",
+        "symfony/flex": "^2.12",
         "symfony/framework-bundle": "8.2.*",
         "symfony/rate-limiter": "8.2.*",
         "symfony/runtime": "8.2.*",
